@@ -144,6 +144,7 @@ async function openView(viewName) {
   $("current-section").textContent = config.title;
   $("page-title").textContent = config.title;
   $("page-subtitle").textContent = config.subtitle;
+  $("organization-settings-button").hidden = viewName !== "administration" || currentMember?.role !== "owner";
   $("new-automation-button").hidden = viewName !== "automation" || !["owner", "admin"].includes(currentMember?.role);
   $("new-conversation-button").hidden = viewName !== "messenger";
   $("new-project-button").hidden = viewName !== "projects";
@@ -202,6 +203,46 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("organization-settings-button").addEventListener("click", async () => {
+  $("organization-settings-error").textContent = "";
+  try {
+    const data = await api("/api/organization");
+    $("organization-name").value = data.organization.name || "";
+    $("organization-revision").value = String(data.organization.revision || 1);
+    $("organization-settings-dialog").showModal();
+    $("organization-name").focus();
+  } catch (error) {
+    setNotice("Organization settings unavailable", error.message, "error");
+  }
+});
+$("close-organization-settings").addEventListener("click", () => $("organization-settings-dialog").close());
+$("cancel-organization-settings").addEventListener("click", () => $("organization-settings-dialog").close());
+$("organization-settings-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("save-organization-settings");
+  submit.disabled = true;
+  $("organization-settings-error").textContent = "";
+  try {
+    const response = await fetch("/api/organization", {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        name: $("organization-name").value.trim(),
+        expectedRevision: Number($("organization-revision").value)
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Organization settings could not be saved.");
+    $("organization-revision").value = String(result.organization.revision);
+    $("organization-settings-dialog").close();
+    setNotice("Organization updated", "The organization profile name was saved.", "success");
+  } catch (error) {
+    $("organization-settings-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 $("new-automation-button").addEventListener("click", () => {
   $("automation-form-error").textContent = "";
   $("automation-form").reset();
