@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify } from "jose";
+import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import type { AuthenticatedMember, Env } from "./types";
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -27,7 +27,7 @@ export async function verifyAccessIdentity(request: Request, env: Env): Promise<
   if (!token) throw new AuthError("AUTH_REQUIRED", "Sign-in is required.");
 
   const { issuer, jwks } = getJwks(env.ACCESS_TEAM_DOMAIN);
-  let payload;
+  let payload: JWTPayload;
   try {
     ({ payload } = await jwtVerify(token, jwks, {
       issuer,
