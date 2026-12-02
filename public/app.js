@@ -4,7 +4,7 @@ const sectionConfig = {
   projects: { title: "Projects", subtitle: "Organization projects and their current status.", endpoint: "/api/projects", label: "Projects" },
   tasks: { title: "Task Engine", subtitle: "Work intake, delegation, execution, and recovery.", endpoint: "/api/tasks", label: "Tasks" },
   knowledge: { title: "Shared Brain", subtitle: "Organizational knowledge, decisions, and lessons.", endpoint: "/api/knowledge", label: "Knowledge records" },
-  messenger: { title: "Messenger", subtitle: "Conversations and coordination across the office." },
+  messenger: { title: "Messenger", subtitle: "Conversations and coordination across the office.", endpoint: "/api/conversations", label: "Conversations" },
   approvals: { title: "Approvals", subtitle: "Owner-controlled decisions for sensitive operations.", endpoint: "/api/approvals", label: "Approval requests" },
   automation: { title: "Automation", subtitle: "Controlled schedules and repeatable workflows." },
   analytics: { title: "Analytics", subtitle: "Operational performance, usage, and reliability." },
@@ -75,6 +75,15 @@ function renderRecords(items, label) {
     status.className = "record-status";
     status.textContent = item.status || "Registered";
     row.append(main, status);
+    if (activeView === "messenger" && item.id) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "record-action";
+      open.dataset.conversationOpen = item.id;
+      open.dataset.conversationTitle = item.title || "Conversation";
+      open.textContent = "Open";
+      row.append(open);
+    }
     if (activeView === "projects" && item.id && ["owner", "admin", "manager"].includes(currentMember?.role)) {
       const edit = document.createElement("button");
       edit.type = "button";
@@ -135,6 +144,7 @@ async function openView(viewName) {
   $("current-section").textContent = config.title;
   $("page-title").textContent = config.title;
   $("page-subtitle").textContent = config.subtitle;
+  $("new-conversation-button").hidden = viewName !== "messenger";
   $("new-project-button").hidden = viewName !== "projects";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
   $("knowledge-search-form").hidden = viewName !== "knowledge";
@@ -191,6 +201,86 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+let activeConversationId = null;
+async function loadConversationMessages() {
+  if (!activeConversationId) return;
+  const data = await api(`/api/conversations/${encodeURIComponent(activeConversationId)}/messages?limit=100`);
+  const list = $("conversation-messages");
+  list.replaceChildren();
+  if (!data.items?.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No messages yet. Start the conversation.";
+    list.append(empty);
+    return;
+  }
+  for (const message of data.items) {
+    const item = document.createElement("article");
+    item.className = `message-item ${message.senderType === "member" && message.senderId === currentMember?.id ? "mine" : ""}`;
+    const meta = document.createElement("small");
+    meta.textContent = `${message.senderType === "member" && message.senderId === currentMember?.id ? "You" : message.senderType} · ${message.createdAt || ""}`;
+    const body = document.createElement("p");
+    body.textContent = message.body || "";
+    item.append(meta, body);
+    list.append(item);
+  }
+  list.scrollTop = list.scrollHeight;
+}
+$("new-conversation-button").addEventListener("click", () => {
+  $("conversation-create-error").textContent = "";
+  $("conversation-create-form").reset();
+  $("conversation-create-dialog").showModal();
+  $("conversation-title").focus();
+});
+$("close-conversation-create").addEventListener("click", () => $("conversation-create-dialog").close());
+$("cancel-conversation-create").addEventListener("click", () => $("conversation-create-dialog").close());
+$("conversation-create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-conversation-create");
+  submit.disabled = true;
+  $("conversation-create-error").textContent = "";
+  try {
+    const response = await fetch("/api/conversations", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ title: $("conversation-title").value.trim() })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Conversation could not be created.");
+    $("conversation-create-dialog").close();
+    setNotice("Conversation created", "The internal conversation is ready for messages.", "success");
+    await openView("messenger");
+  } catch (error) {
+    $("conversation-create-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("close-conversation").addEventListener("click", () => $("conversation-dialog").close());
+$("conversation-message-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!activeConversationId) return;
+  const submit = $("send-conversation-message");
+  submit.disabled = true;
+  $("conversation-message-error").textContent = "";
+  try {
+    const response = await fetch(`/api/conversations/${encodeURIComponent(activeConversationId)}/messages`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ body: $("conversation-message").value.trim() })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Message could not be sent.");
+    $("conversation-message").value = "";
+    await loadConversationMessages();
+  } catch (error) {
+    $("conversation-message-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 $("new-project-button").addEventListener("click", () => {
   $("project-form-error").textContent = "";
   $("project-form").reset();
@@ -292,6 +382,17 @@ $("knowledge-form").addEventListener("submit", async (event) => {
 });
 $("data-list").addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) return;
+  const conversationButton = event.target.closest("button[data-conversation-open]");
+  if (conversationButton) {
+    activeConversationId = conversationButton.dataset.conversationOpen || null;
+    $("conversation-dialog-title").textContent = conversationButton.dataset.conversationTitle || "Conversation";
+    $("conversation-message-error").textContent = "";
+    $("conversation-messages").textContent = "Loading messages…";
+    $("conversation-dialog").showModal();
+    try { await loadConversationMessages(); }
+    catch (error) { $("conversation-messages").textContent = error.message; }
+    return;
+  }
   const projectEditButton = event.target.closest("button[data-project-edit]");
   if (projectEditButton) {
     $("project-id").value = projectEditButton.dataset.projectEdit || "";
