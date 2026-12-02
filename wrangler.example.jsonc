@@ -13,7 +13,8 @@
     {
       "binding": "DB",
       "database_name": "xuq-nexus-db",
-      "database_id": "REPLACE_ONLY_AFTER_EXPLICIT_RESOURCE_APPROVAL"
+      "database_id": "REPLACE_ONLY_AFTER_EXPLICIT_RESOURCE_APPROVAL",
+      "migrations_dir": "db/migrations"
     }
   ],
   "vars": {
