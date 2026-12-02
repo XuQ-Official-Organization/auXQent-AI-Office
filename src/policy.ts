@@ -37,7 +37,7 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "project.read", "project.create", "project.update", "project.archive",
     "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update", "knowledge.delete",
-    "approval.read", "approval.decide", "automation.read", "automation.manage",
+    "approval.read", "approval.decide", "approval.request", "automation.read", "automation.manage",
     "analytics.read", "audit.read", "provider.read", "provider.invoke", "mcp.read",
   ]),
   manager: new Set([
