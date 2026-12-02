@@ -24,6 +24,7 @@ export interface PolicyDecision {
 const permissions: Record<Role, ReadonlySet<string>> = {
   owner: new Set([
     "organization.read", "organization.manage", "member.read", "member.manage",
+    "conversation.read", "message.send",
     "project.read", "project.create", "project.update",
     "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update",
@@ -34,6 +35,7 @@ const permissions: Record<Role, ReadonlySet<string>> = {
   ]),
   admin: new Set([
     "organization.read", "member.read", "member.manage",
+    "conversation.read", "message.send",
     "project.read", "project.create", "project.update", "project.archive",
     "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update", "knowledge.delete",
@@ -41,17 +43,17 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "analytics.read", "audit.read", "provider.read", "provider.invoke", "mcp.read",
   ]),
   manager: new Set([
-    "organization.read", "member.read", "project.read", "project.create", "project.update",
+    "organization.read", "member.read", "conversation.read", "message.send", "project.read", "project.create", "project.update",
     "agent.read", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update",
     "approval.request", "automation.read", "analytics.read",
   ]),
   member: new Set([
-    "organization.read", "project.read", "agent.read", "task.read", "task.create", "task.update", "task.cancel",
+    "organization.read", "conversation.read", "message.send", "project.read", "agent.read", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update", "approval.request",
   ]),
   viewer: new Set([
-    "organization.read", "project.read", "agent.read", "task.read", "knowledge.read",
+    "organization.read", "conversation.read", "project.read", "agent.read", "task.read", "knowledge.read",
     "analytics.read",
   ]),
   agent: new Set([
