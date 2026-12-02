@@ -175,7 +175,7 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
-$("data-list").addEventListener("click", (event) => {
+$("data-list").addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) return;
   const cancelButton = event.target.closest("button[data-task-cancel]");
   if (cancelButton) {
