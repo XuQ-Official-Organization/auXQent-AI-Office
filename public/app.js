@@ -123,6 +123,8 @@ async function openView(viewName) {
   $("current-section").textContent = config.title;
   $("page-title").textContent = config.title;
   $("page-subtitle").textContent = config.subtitle;
+  $("new-knowledge-button").hidden = viewName !== "knowledge";
+  $("new-task-button").hidden = viewName !== "tasks";
 
   if (viewName === "overview") {
     $("overview-view").classList.add("active");
@@ -175,6 +177,44 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("new-knowledge-button").addEventListener("click", () => {
+  $("knowledge-form-error").textContent = "";
+  $("knowledge-dialog").showModal();
+  $("knowledge-title").focus();
+});
+$("close-knowledge-dialog").addEventListener("click", () => $("knowledge-dialog").close());
+$("cancel-knowledge-dialog").addEventListener("click", () => $("knowledge-dialog").close());
+$("knowledge-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-knowledge");
+  submit.disabled = true;
+  $("knowledge-form-error").textContent = "";
+  try {
+    const response = await fetch("/api/knowledge", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        title: $("knowledge-title").value.trim(),
+        content: $("knowledge-content").value.trim(),
+        category: $("knowledge-category").value.trim(),
+        visibility: $("knowledge-visibility").value,
+        sourceUrl: $("knowledge-source-url").value.trim() || null
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Knowledge could not be saved.");
+    $("knowledge-dialog").close();
+    $("knowledge-form").reset();
+    $("knowledge-category").value = "general";
+    setNotice("Knowledge saved", "The document was added to the Shared Brain.", "success");
+    await openView("knowledge");
+  } catch (error) {
+    $("knowledge-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 $("data-list").addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) return;
   const cancelButton = event.target.closest("button[data-task-cancel]");
