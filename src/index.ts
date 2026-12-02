@@ -35,11 +35,47 @@ async function listForOrganization(
   env: Env,
   table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests",
   organizationId: string,
+  memberId: string,
   limit = 50,
 ) {
   const safeLimit = Math.min(Math.max(limit, 1), 100);
-  const sql = `SELECT * FROM ${table} WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`;
-  const result = await env.DB.prepare(sql).bind(organizationId, safeLimit).all();
+  const queries = {
+    agents: {
+      sql: `SELECT id, department_id, name, slug, title, purpose, status, is_central, created_at, updated_at
+              FROM agents WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+    projects: {
+      sql: `SELECT id, name, description, status, owner_member_id, created_at, updated_at
+              FROM projects WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+    tasks: {
+      sql: `SELECT id, project_id, parent_task_id, title, description, status, priority,
+                    assigned_agent_id, created_by, attempt_count, max_attempts,
+                    created_at, updated_at, completed_at, result_summary
+              FROM tasks WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+    knowledge_documents: {
+      sql: `SELECT id, project_id, title, content, category, visibility, source_url,
+                    source_label, created_by, updated_by, revision, created_at, updated_at
+              FROM knowledge_documents
+              WHERE organization_id = ?
+                AND (visibility = 'organization' OR (visibility = 'private' AND created_by = ?))
+              ORDER BY updated_at DESC LIMIT ?`,
+      values: [organizationId, memberId, safeLimit],
+    },
+    approval_requests: {
+      sql: `SELECT id, requested_by_type, requested_by_id, action_type, target_type, target_id,
+                    summary, risk_level, status, decided_by, decision_reason, expires_at,
+                    decided_at, created_at
+              FROM approval_requests WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+  } as const;
+  const query = queries[table];
+  const result = await env.DB.prepare(query.sql).bind(...query.values).all();
   return result.results;
 }
 
@@ -210,7 +246,15 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     for (const [path, table] of listRoutes) {
       if (url.pathname === path && request.method === "GET") {
         const limitParam = Number(url.searchParams.get("limit") || "50");
-        const items = await listForOrganization(env, table, member.organizationId, limitParam);
+        const action = table === "agents" ? "agent.read"
+          : table === "projects" ? "project.read"
+          : table === "tasks" ? "task.read"
+          : table === "knowledge_documents" ? "knowledge.read" : "approval.read";
+        const decision = evaluatePolicy({ actorId: member.id, role: member.role, action });
+        if (decision.effect !== "allow") {
+          return error("POLICY_DENIED", decision.reason, 403, requestId);
+        }
+        const items = await listForOrganization(env, table, member.organizationId, member.id, limitParam);
         return json({ items }, 200, requestId);
       }
     }
