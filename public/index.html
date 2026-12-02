@@ -56,6 +56,7 @@
         <div class="heading-actions">
           <button class="button button-quiet" id="bootstrap-button" hidden>Initialize owner workspace</button>
           <button class="button button-quiet" id="refresh-button">↻ Refresh</button>
+          <button class="button button-quiet" id="new-conversation-button" hidden>＋ New conversation</button>
           <button class="button button-quiet" id="new-project-button" hidden>＋ New project</button>
           <button class="button button-quiet" id="new-knowledge-button" hidden>＋ Add knowledge</button>
           <button class="button button-primary" id="new-task-button" disabled title="Sign in to create a draft task">＋ New task</button>
@@ -101,6 +102,29 @@
           <div id="data-list" class="record-list"><div class="empty-state"><strong>Choose a workspace section</strong></div></div>
         </article>
       </section>
+
+      <dialog id="conversation-create-dialog" class="modal" aria-labelledby="conversation-create-title">
+        <form id="conversation-create-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">MESSENGER</p><h2 id="conversation-create-title">New conversation</h2></div><button type="button" class="icon-button" id="close-conversation-create" aria-label="Close">×</button></div>
+          <label class="field-label" for="conversation-title">Conversation title</label>
+          <input id="conversation-title" maxlength="160" required placeholder="What is this conversation about?">
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-conversation-create">Cancel</button><button type="submit" class="button button-primary" id="submit-conversation-create">Create conversation</button></div>
+          <p id="conversation-create-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+
+      <dialog id="conversation-dialog" class="modal conversation-modal" aria-labelledby="conversation-dialog-title">
+        <section class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">INTERNAL MESSENGER</p><h2 id="conversation-dialog-title">Conversation</h2></div><button type="button" class="icon-button" id="close-conversation" aria-label="Close">×</button></div>
+          <div id="conversation-messages" class="conversation-messages" aria-live="polite"></div>
+          <form id="conversation-message-form" class="conversation-compose">
+            <label class="field-label" for="conversation-message">Message</label>
+            <textarea id="conversation-message" maxlength="10000" rows="3" required placeholder="Write an internal message…"></textarea>
+            <div class="modal-actions"><button type="submit" class="button button-primary" id="send-conversation-message">Send message</button></div>
+            <p id="conversation-message-error" class="form-error" role="alert"></p>
+          </form>
+        </section>
+      </dialog>
 
       <dialog id="project-dialog" class="modal" aria-labelledby="project-dialog-title">
         <form id="project-form" class="modal-card">
