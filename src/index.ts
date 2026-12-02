@@ -416,6 +416,137 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
 
+    if (url.pathname === "/api/conversations" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send conversation data as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 4_096) {
+        return error("BODY_TOO_LARGE", "The conversation request exceeds the 4 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const projectId = typeof input.projectId === "string" && input.projectId.trim() ? input.projectId.trim() : null;
+      const roomId = typeof input.roomId === "string" && input.roomId.trim() ? input.roomId.trim() : null;
+      if (!title || title.length > 160) {
+        return error("INVALID_CONVERSATION", "Conversation title must be between 1 and 160 characters.", 400, requestId);
+      }
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "message.send" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      if (projectId) {
+        const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?")
+          .bind(projectId, member.organizationId).first();
+        if (!project) return error("PROJECT_NOT_FOUND", "The selected project was not found in this organization.", 404, requestId);
+      }
+      if (roomId) {
+        const room = await env.DB.prepare("SELECT id FROM office_rooms WHERE id = ? AND organization_id = ?")
+          .bind(roomId, member.organizationId).first();
+        if (!room) return error("ROOM_NOT_FOUND", "The selected office room was not found in this organization.", 404, requestId);
+      }
+      const conversationId = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO conversations (id, organization_id, project_id, room_id, title, created_by) VALUES (?, ?, ?, ?, ?, ?)"
+        ).bind(conversationId, member.organizationId, projectId, roomId, title, member.id),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'conversation.create', 'conversation', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, conversationId, requestId, JSON.stringify({ projectId, roomId })),
+      ]);
+      return json({ conversation: { id: conversationId, title, projectId, roomId } }, 201, requestId);
+    }
+
+    const conversationMessagesMatch = url.pathname.match(/^\/api\/conversations\/([^/]+)\/messages$/);
+    if (conversationMessagesMatch && request.method === "GET") {
+      const conversationId = conversationMessagesMatch[1];
+      if (!conversationId) return error("INVALID_CONVERSATION_ID", "The conversation ID is invalid.", 400, requestId);
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "conversation.read" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const conversation = await env.DB.prepare(
+        "SELECT id FROM conversations WHERE id = ? AND organization_id = ?"
+      ).bind(conversationId, member.organizationId).first();
+      if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || "100"), 1), 100);
+      const result = await env.DB.prepare(
+        `SELECT id, sender_type AS senderType, sender_id AS senderId, body, created_at AS createdAt
+           FROM messages WHERE conversation_id = ? AND organization_id = ?
+          ORDER BY created_at ASC LIMIT ?`
+      ).bind(conversationId, member.organizationId, limit).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (conversationMessagesMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send messages as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) {
+        return error("BODY_TOO_LARGE", "The message request exceeds the 16 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const body = typeof input.body === "string" ? input.body.trim() : "";
+      if (!body || body.length > 10_000) {
+        return error("INVALID_MESSAGE", "Message text must be between 1 and 10,000 characters.", 400, requestId);
+      }
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "message.send" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const conversationId = conversationMessagesMatch[1];
+      if (!conversationId) return error("INVALID_CONVERSATION_ID", "The conversation ID is invalid.", 400, requestId);
+      const conversation = await env.DB.prepare(
+        "SELECT id FROM conversations WHERE id = ? AND organization_id = ?"
+      ).bind(conversationId, member.organizationId).first();
+      if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+
+      const messageId = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO messages (id, organization_id, conversation_id, sender_type, sender_id, body) VALUES (?, ?, ?, 'member', ?, ?)"
+        ).bind(messageId, member.organizationId, conversationId, member.id, body),
+        env.DB.prepare(
+          "UPDATE conversations SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND organization_id = ?"
+        ).bind(conversationId, member.organizationId),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'message.send', 'message', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, messageId, requestId, JSON.stringify({ conversationId, bodyLength: body.length })),
+      ]);
+      return json({ message: { id: messageId, conversationId, senderType: "member", senderId: member.id, body } }, 201, requestId);
+    }
+
     const projectMatch = url.pathname.match(/^\/api\/projects\/([^/]+)$/);
     if (projectMatch && request.method === "PATCH") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
