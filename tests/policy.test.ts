@@ -23,7 +23,7 @@ describe("evaluatePolicy", () => {
   it("requires owner approval for external side effects", () => {
     const result = evaluatePolicy({
       actorId: "agent-1",
-      role: "owner",
+      role: "agent",
       action: "external.send",
       requesterId: "agent-1",
     });
