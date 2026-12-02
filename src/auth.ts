@@ -3,6 +3,11 @@ import type { AuthenticatedMember, Env } from "./types";
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 
+export interface AccessIdentity {
+  email: string;
+  displayName: string | null;
+}
+
 function getJwks(teamDomain: string) {
   const issuer = teamDomain.startsWith("https://") ? teamDomain : `https://${teamDomain}`;
   let jwks = jwksCache.get(issuer);
@@ -13,7 +18,7 @@ function getJwks(teamDomain: string) {
   return { issuer, jwks };
 }
 
-export async function requireMember(request: Request, env: Env): Promise<AuthenticatedMember> {
+export async function verifyAccessIdentity(request: Request, env: Env): Promise<AccessIdentity> {
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
     throw new AuthError("AUTH_NOT_CONFIGURED", "Authentication is not configured.");
   }
@@ -35,7 +40,12 @@ export async function requireMember(request: Request, env: Env): Promise<Authent
 
   const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
   if (!email) throw new AuthError("AUTH_EMAIL_MISSING", "The verified identity has no email claim.");
+  const displayName = typeof payload.name === "string" ? payload.name : null;
+  return { email, displayName };
+}
 
+export async function requireMember(request: Request, env: Env): Promise<AuthenticatedMember> {
+  const identity = await verifyAccessIdentity(request, env);
   const requestedOrganizationId = request.headers.get("x-organization-id");
   const sql = `SELECT m.id, m.email, m.display_name AS displayName,
                       o.id AS organizationId, o.name AS organizationName,
@@ -51,8 +61,8 @@ export async function requireMember(request: Request, env: Env): Promise<Authent
                 ORDER BY CASE om.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END
                 LIMIT 2`;
   const statement = requestedOrganizationId
-    ? env.DB.prepare(sql).bind(email, requestedOrganizationId)
-    : env.DB.prepare(sql).bind(email);
+    ? env.DB.prepare(sql).bind(identity.email, requestedOrganizationId)
+    : env.DB.prepare(sql).bind(identity.email);
   const memberships = await statement.all<AuthenticatedMember>();
   const rows = memberships.results || [];
 
