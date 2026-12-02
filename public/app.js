@@ -6,7 +6,7 @@ const sectionConfig = {
   knowledge: { title: "Shared Brain", subtitle: "Organizational knowledge, decisions, and lessons.", endpoint: "/api/knowledge", label: "Knowledge records" },
   messenger: { title: "Messenger", subtitle: "Conversations and coordination across the office.", endpoint: "/api/conversations", label: "Conversations" },
   approvals: { title: "Approvals", subtitle: "Owner-controlled decisions for sensitive operations.", endpoint: "/api/approvals", label: "Approval requests" },
-  automation: { title: "Automation", subtitle: "Controlled schedules and repeatable workflows." },
+  automation: { title: "Automation", subtitle: "Controlled schedules and repeatable workflows.", endpoint: "/api/automations", label: "Automations" },
   analytics: { title: "Analytics", subtitle: "Operational performance, usage, and reliability." },
   administration: { title: "Administration", subtitle: "Organization, access, providers, and security controls." }
 };
@@ -144,6 +144,7 @@ async function openView(viewName) {
   $("current-section").textContent = config.title;
   $("page-title").textContent = config.title;
   $("page-subtitle").textContent = config.subtitle;
+  $("new-automation-button").hidden = viewName !== "automation" || !["owner", "admin"].includes(currentMember?.role);
   $("new-conversation-button").hidden = viewName !== "messenger";
   $("new-project-button").hidden = viewName !== "projects";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
@@ -201,6 +202,43 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("new-automation-button").addEventListener("click", () => {
+  $("automation-form-error").textContent = "";
+  $("automation-form").reset();
+  $("automation-dialog").showModal();
+  $("automation-name").focus();
+});
+$("close-automation-dialog").addEventListener("click", () => $("automation-dialog").close());
+$("cancel-automation-dialog").addEventListener("click", () => $("automation-dialog").close());
+$("automation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-automation");
+  submit.disabled = true;
+  $("automation-form-error").textContent = "";
+  try {
+    const response = await fetch("/api/automations", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        name: $("automation-name").value.trim(),
+        description: $("automation-description").value.trim(),
+        triggerType: $("automation-trigger").value,
+        triggerConfig: {},
+        actionConfig: {}
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Automation definition could not be saved.");
+    $("automation-dialog").close();
+    setNotice("Automation saved paused", "The definition is stored but no trigger or action is active.", "success");
+    await openView("automation");
+  } catch (error) {
+    $("automation-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 let activeConversationId = null;
 async function loadConversationMessages() {
   if (!activeConversationId) return;
