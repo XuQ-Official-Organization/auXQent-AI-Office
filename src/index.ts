@@ -51,7 +51,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       status: 204,
       headers: {
         "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
-        "access-control-allow-headers": "content-type, cf-access-jwt-assertion, x-request-id",
+        "access-control-allow-headers": "content-type, cf-access-jwt-assertion, x-request-id, x-organization-id",
         "access-control-max-age": "600",
         "cache-control": "no-store",
       },
@@ -81,7 +81,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   } catch (cause) {
     if (cause instanceof AuthError) {
       const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401
-        : cause.code === "MEMBERSHIP_REQUIRED" ? 403 : 503;
+        : cause.code === "MEMBERSHIP_REQUIRED" ? 403
+        : cause.code === "ORGANIZATION_SELECTION_REQUIRED" ? 409 : 503;
       return error(cause.code, cause.message, status, requestId);
     }
     return error("AUTH_ERROR", "Authentication could not be completed.", 503, requestId);
