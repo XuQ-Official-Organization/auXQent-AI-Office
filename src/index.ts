@@ -1,4 +1,4 @@
-import { requireMember, AuthError } from "./auth";
+import { requireMember, verifyAccessIdentity, AuthError } from "./auth";
 import type { Env, ApiErrorBody, AuthenticatedMember } from "./types";
 import { evaluatePolicy } from "./policy";
 
@@ -102,6 +102,154 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     } catch {
       return error("DATABASE_UNAVAILABLE", "The database is not available.", 503, requestId);
     }
+  }
+
+  if (url.pathname === "/api/bootstrap" && request.method === "POST") {
+    const expectedOrigin = env.APP_ORIGIN || url.origin;
+    if (request.headers.get("origin") !== expectedOrigin) {
+      return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+    }
+    if (!env.OWNER_EMAIL) {
+      return error("BOOTSTRAP_NOT_CONFIGURED", "The owner email has not been configured.", 503, requestId);
+    }
+
+    let identity;
+    try {
+      identity = await verifyAccessIdentity(request, env);
+    } catch (cause) {
+      if (cause instanceof AuthError) {
+        const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401 : 503;
+        return error(cause.code, cause.message, status, requestId);
+      }
+      return error("AUTH_ERROR", "The sign-in identity could not be verified.", 503, requestId);
+    }
+
+    if (identity.email !== env.OWNER_EMAIL.toLowerCase()) {
+      return error("OWNER_ONLY", "Only the configured workspace owner may initialize this organization.", 403, requestId);
+    }
+
+    const completed = await env.DB.prepare(
+      "SELECT value FROM system_state WHERE key = 'bootstrap_complete'"
+    ).first<{ value: string }>();
+    if (completed) {
+      return error("BOOTSTRAP_ALREADY_COMPLETED", "The owner workspace has already been initialized.", 409, requestId);
+    }
+    const existingOrganization = await env.DB.prepare(
+      "SELECT id FROM organizations WHERE slug = 'xuq-nexus'"
+    ).first<{ id: string }>();
+    if (existingOrganization) {
+      return error("ORGANIZATION_ALREADY_EXISTS", "An organization with the XûQ Nexus identity already exists.", 409, requestId);
+    }
+
+    const organizationId = crypto.randomUUID();
+    const ownerId = crypto.randomUUID();
+    const ownerName = identity.displayName || identity.email.split("@")[0] || "Workspace Owner";
+    const departmentSeeds = [
+      { key: "executive", name: "Executive Office", description: "Central coordination and owner support." },
+      { key: "operations", name: "Operations", description: "Operational coordination and task flow." },
+      { key: "projects", name: "Projects", description: "Project planning and delivery coordination." },
+      { key: "knowledge", name: "Knowledge", description: "Shared Brain, decisions, research, and lessons." },
+      { key: "engineering", name: "Engineering", description: "Technical design, implementation, and review." },
+      { key: "security", name: "Security & Governance", description: "Policy, permissions, risk, and audit." },
+      { key: "quality", name: "Quality & Verification", description: "Testing, validation, and release evidence." }
+    ];
+    const departmentIds = new Map<string, string>();
+    for (const department of departmentSeeds) departmentIds.set(department.key, crypto.randomUUID());
+
+    const agentSeeds = [
+      { key: "chief", department: "executive", name: "Chief of Staff", slug: "chief-of-staff", title: "Central Agent", purpose: "Coordinate approved work, organize plans, and route tasks to the right specialist.", instructions: "You are the central coordinating agent. Propose plans, delegate only through authorized task workflows, and never bypass policy or owner approval.", central: 1, capabilities: ["task.plan", "task.delegate", "knowledge.read", "approval.request"] },
+      { key: "ops", department: "operations", name: "Operations Coordinator", slug: "operations-coordinator", title: "Operations Lead", purpose: "Coordinate task queues, operating procedures, and daily office activity.", instructions: "Coordinate internal operations. Do not perform external side effects without approved policy authorization.", central: 0, capabilities: ["task.read", "task.coordinate", "knowledge.read"] },
+      { key: "projects", department: "projects", name: "Project Coordinator", slug: "project-coordinator", title: "Project Lead", purpose: "Organize project goals, milestones, dependencies, and delivery status.", instructions: "Maintain project clarity and propose task breakdowns. Respect organization and project access boundaries.", central: 0, capabilities: ["project.read", "task.create", "task.read"] },
+      { key: "knowledge", department: "knowledge", name: "Knowledge Curator", slug: "knowledge-curator", title: "Knowledge Lead", purpose: "Organize approved knowledge, decisions, research, and lessons learned.", instructions: "Curate knowledge with source provenance and access labels. Do not expose private records to unauthorized members.", central: 0, capabilities: ["knowledge.read", "knowledge.create", "knowledge.update"] },
+      { key: "engineering", department: "engineering", name: "Engineering Coordinator", slug: "engineering-coordinator", title: "Engineering Lead", purpose: "Coordinate architecture, code changes, integration, and technical reviews.", instructions: "Propose and review technical changes. Never merge, deploy, or alter production resources without explicit owner approval.", central: 0, capabilities: ["project.read", "task.read", "code.review"] },
+      { key: "security", department: "security", name: "Security & Governance Officer", slug: "security-governance", title: "Security Lead", purpose: "Review permissions, policy decisions, auditability, and risk controls.", instructions: "Apply least privilege and default-deny principles. Flag uncertainty; do not grant permissions or approve your own requests.", central: 0, capabilities: ["policy.review", "audit.read", "approval.request"] },
+      { key: "quality", department: "quality", name: "Quality & Verification Officer", slug: "quality-verification", title: "Quality Lead", purpose: "Verify tests, acceptance criteria, accessibility, and release evidence.", instructions: "Mark work verified only when reproducible evidence exists. Report untested behavior as unverified.", central: 0, capabilities: ["test.review", "quality.verify", "task.read"] }
+    ];
+    const agentIds = new Map<string, string>();
+    for (const agent of agentSeeds) agentIds.set(agent.key, crypto.randomUUID());
+
+    const statements: D1PreparedStatement[] = [
+      env.DB.prepare("INSERT INTO system_state (key, value) VALUES ('bootstrap_complete', ?)").bind(organizationId),
+      env.DB.prepare("INSERT INTO organizations (id, name, slug) VALUES (?, 'XûQ Nexus', 'xuq-nexus')").bind(organizationId),
+      env.DB.prepare("INSERT INTO members (id, email, display_name, status) VALUES (?, ?, ?, 'active')").bind(ownerId, identity.email, ownerName),
+      env.DB.prepare("INSERT INTO organization_members (organization_id, member_id, role, status) VALUES (?, ?, 'owner', 'active')").bind(organizationId, ownerId)
+    ];
+
+    for (const department of departmentSeeds) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO departments (id, organization_id, name, description) VALUES (?, ?, ?, ?)"
+      ).bind(departmentIds.get(department.key), organizationId, department.name, department.description));
+    }
+
+    for (const agent of agentSeeds) {
+      const agentId = agentIds.get(agent.key)!;
+      const departmentId = departmentIds.get(agent.department)!;
+      statements.push(env.DB.prepare(
+        `INSERT INTO agents
+          (id, organization_id, department_id, name, slug, title, purpose, instructions, status, is_central, daily_ai_budget)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'inactive', ?, 0)`
+      ).bind(agentId, organizationId, departmentId, agent.name, agent.slug, agent.title, agent.purpose, agent.instructions, agent.central));
+      statements.push(env.DB.prepare(
+        "INSERT INTO office_rooms (id, organization_id, department_id, agent_id, name, room_type) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(crypto.randomUUID(), organizationId, departmentId, agentId, agent.name, agent.central ? "central" : "agent"));
+      for (const capability of agent.capabilities) {
+        statements.push(env.DB.prepare(
+          "INSERT INTO agent_capabilities (id, organization_id, agent_id, capability, granted_by) VALUES (?, ?, ?, ?, ?)"
+        ).bind(crypto.randomUUID(), organizationId, agentId, capability, ownerId));
+      }
+      statements.push(env.DB.prepare(
+        "UPDATE departments SET lead_agent_id = ? WHERE id = ? AND organization_id = ?"
+      ).bind(agentId, departmentId, organizationId));
+    }
+
+    const safetyRules = [
+      ["Deny paid billing", "billing.enable", "deny"],
+      ["Require approval for MCP execution", "mcp.execute", "require_approval"],
+      ["Require approval for external sends", "external.send", "require_approval"],
+      ["Require approval for production deployment", "production.deploy", "require_approval"],
+      ["Require approval for secret changes", "secrets.write", "require_approval"],
+      ["Require approval for destructive data actions", "data.delete", "require_approval"]
+    ] as const;
+    for (const [name, action, effect] of safetyRules) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO policy_rules (id, organization_id, name, action_pattern, effect, enabled, created_by) VALUES (?, ?, ?, ?, ?, 1, ?)"
+      ).bind(crypto.randomUUID(), organizationId, name, action, effect, ownerId));
+    }
+
+    statements.push(env.DB.prepare(
+      `INSERT INTO knowledge_documents
+        (id, organization_id, title, content, category, visibility, created_by, updated_by)
+       VALUES (?, ?, 'XûQ Nexus Operating Rules',
+        'All consequential actions must pass the server-side policy engine. Paid billing and paid AI are prohibited by the zero-cost requirement. External integrations and MCP execution remain disabled until explicitly approved by the owner. Agents cannot grant themselves permissions or approve their own high-impact actions.',
+        'rules', 'organization', ?, ?)`
+    ).bind(crypto.randomUUID(), organizationId, ownerId, ownerId));
+    statements.push(env.DB.prepare(
+      `INSERT INTO audit_events
+        (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+       VALUES (?, ?, 'member', ?, 'workspace.bootstrap', 'organization', ?, 'allowed', ?, ?)`
+    ).bind(crypto.randomUUID(), organizationId, ownerId, organizationId, requestId, JSON.stringify({ seededAgents: agentSeeds.length, departments: departmentSeeds.length })));
+
+    try {
+      await env.DB.batch(statements);
+    } catch {
+      const raceWinner = await env.DB.prepare(
+        "SELECT value FROM system_state WHERE key = 'bootstrap_complete'"
+      ).first<{ value: string }>();
+      if (raceWinner) {
+        return error("BOOTSTRAP_ALREADY_COMPLETED", "The owner workspace has already been initialized.", 409, requestId);
+      }
+      throw new Error("The initial organization could not be created.");
+    }
+
+    return json({
+      organization: { id: organizationId, name: "XûQ Nexus", slug: "xuq-nexus" },
+      owner: { email: identity.email, role: "owner" },
+      departmentsCreated: departmentSeeds.length,
+      agentsCreated: agentSeeds.length,
+      agentStatus: "inactive",
+      paidServicesEnabled: false,
+      mcpExecutionEnabled: false
+    }, 201, requestId);
   }
 
   if (!url.pathname.startsWith("/api/")) {
