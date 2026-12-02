@@ -119,6 +119,7 @@ CREATE TABLE tasks (
   assigned_agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
   created_by TEXT REFERENCES members(id) ON DELETE SET NULL,
   idempotency_key TEXT,
+  request_hash TEXT,
   attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
   max_attempts INTEGER NOT NULL DEFAULT 3 CHECK (max_attempts BETWEEN 0 AND 10),
   lease_owner TEXT,
