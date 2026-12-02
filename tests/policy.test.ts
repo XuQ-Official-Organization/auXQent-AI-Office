@@ -56,6 +56,15 @@ describe("evaluatePolicy", () => {
     expect(result.effect).toBe("allow");
   });
 
+  it("allows members to request owner approval", () => {
+    const result = evaluatePolicy({
+      actorId: "member-1",
+      role: "member",
+      action: "approval.request",
+    });
+    expect(result.effect).toBe("allow");
+  });
+
   it("always denies paid billing activation", () => {
     const result = evaluatePolicy({
       actorId: "owner-1",
