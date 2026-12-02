@@ -56,6 +56,27 @@ describe("evaluatePolicy", () => {
     expect(result.effect).toBe("allow");
   });
 
+  it("restricts automation management to owner and admin roles", () => {
+    expect(evaluatePolicy({
+      actorId: "manager-1",
+      role: "manager",
+      action: "automation.manage",
+    }).effect).toBe("deny");
+    expect(evaluatePolicy({
+      actorId: "owner-1",
+      role: "owner",
+      action: "automation.manage",
+    }).effect).toBe("allow");
+  });
+
+  it("requires owner approval before automation activation", () => {
+    expect(evaluatePolicy({
+      actorId: "admin-1",
+      role: "admin",
+      action: "automation.enable",
+    }).effect).toBe("require_approval");
+  });
+
   it("allows members to read internal conversations", () => {
     expect(evaluatePolicy({
       actorId: "member-1",
