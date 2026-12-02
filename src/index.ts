@@ -526,6 +526,30 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ document: { id: documentId, title, content, category, visibility, sourceUrl, sourceLabel, revision: 1 } }, 201, requestId);
     }
 
+    const knowledgeRevisionMatch = url.pathname.match(/^\/api\/knowledge\/([^/]+)\/revisions$/);
+    if (knowledgeRevisionMatch && request.method === "GET") {
+      const documentId = knowledgeRevisionMatch[1];
+      if (!documentId) return error("INVALID_DOCUMENT_ID", "The document ID is invalid.", 400, requestId);
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.read" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const document = await env.DB.prepare(
+        "SELECT id, created_by AS createdBy, visibility FROM knowledge_documents WHERE id = ? AND organization_id = ?"
+      ).bind(documentId, member.organizationId).first<{ id: string; createdBy: string | null; visibility: string }>();
+      if (!document || (document.visibility === "private" && document.createdBy !== member.id && member.role !== "owner" && member.role !== "admin")) {
+        return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
+      }
+      const result = await env.DB.prepare(
+        `SELECT id, document_id AS documentId, revision, title, content,
+                changed_by AS changedBy, created_at AS createdAt
+           FROM knowledge_revisions
+          WHERE document_id = ? AND organization_id = ?
+          ORDER BY revision DESC LIMIT 100`
+      ).bind(documentId, member.organizationId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
     const knowledgeMatch = url.pathname.match(/^\/api\/knowledge\/([^/]+)$/);
     if (knowledgeMatch && request.method === "PATCH") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
