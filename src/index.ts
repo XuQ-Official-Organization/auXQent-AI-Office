@@ -362,23 +362,36 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       }
 
       const taskId = crypto.randomUUID();
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO tasks
-            (id, organization_id, project_id, title, description, status, priority, created_by, idempotency_key, request_hash)
-           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`
-        ).bind(taskId, member.organizationId, projectId, title, description, priority, member.id, idempotencyKey, requestHash),
-        env.DB.prepare(
-          `INSERT INTO task_events
-            (id, organization_id, task_id, actor_type, actor_id, event_type, to_status, reason, correlation_id)
-           VALUES (?, ?, ?, 'member', ?, 'created', 'draft', 'Task created by an organization member.', ?)`
-        ).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, requestId),
-        env.DB.prepare(
-          `INSERT INTO audit_events
-            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
-           VALUES (?, ?, 'member', ?, 'task.create', 'task', ?, 'allowed', ?, ?)`
-        ).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ priority, projectId })),
-      ]);
+      try {
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO tasks
+              (id, organization_id, project_id, title, description, status, priority, created_by, idempotency_key, request_hash)
+             VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`
+          ).bind(taskId, member.organizationId, projectId, title, description, priority, member.id, idempotencyKey, requestHash),
+          env.DB.prepare(
+            `INSERT INTO task_events
+              (id, organization_id, task_id, actor_type, actor_id, event_type, to_status, reason, correlation_id)
+             VALUES (?, ?, ?, 'member', ?, 'created', 'draft', 'Task created by an organization member.', ?)`
+          ).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, requestId),
+          env.DB.prepare(
+            `INSERT INTO audit_events
+              (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+             VALUES (?, ?, 'member', ?, 'task.create', 'task', ?, 'allowed', ?, ?)`
+          ).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ priority, projectId })),
+        ]);
+      } catch {
+        const concurrent = await env.DB.prepare(
+          "SELECT id, request_hash AS requestHash FROM tasks WHERE organization_id = ? AND idempotency_key = ?"
+        ).bind(member.organizationId, idempotencyKey).first<{ id: string; requestHash: string | null }>();
+        if (concurrent) {
+          if (concurrent.requestHash !== requestHash) {
+            return error("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for a different task request.", 409, requestId);
+          }
+          return json({ task: { id: concurrent.id }, replayed: true }, 200, requestId);
+        }
+        throw new Error("The task could not be saved.");
+      }
 
       return json({ task: { id: taskId, title, description, status: "draft", priority, projectId } }, 201, requestId);
     }
