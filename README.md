@@ -21,10 +21,12 @@ This repository currently contains:
 - Cloudflare Access JWT verification and organization membership lookup.
 - Tenant-scoped read API foundation.
 - Deny-by-default policy engine and task lifecycle rules.
-- Responsive office UI shell connected to the API read routes.
-- Initial unit tests for policy and task-state rules.
+- Responsive office UI shell connected to API routes.
+- Backend workflows for organization profile, projects, draft tasks and cancellation, approval records, Shared Brain documents/revisions/search, internal Messenger, and paused automation definitions.
+- Owner-only bootstrap for the initial departments, agents, rooms, and capabilities.
+- 20 unit tests plus CI checks for TypeScript, JavaScript syntax, and SQLite migration schema.
 
-**Important:** This is a foundation branch, not a completed or production-ready system. The backend write workflows, task execution, real identity configuration, D1 provisioning, queue processing, AI integration, full module functionality, and end-to-end verification remain incomplete.
+**Important:** This remains an incomplete, non-production-ready draft. The latest code commit `25726ecf` passed the available automated checks; later documentation-only changes do not add runtime coverage. Queue execution, full orchestrator/agent runtime, provider quota enforcement, complete module workflows, API/tenant-isolation integration tests, live D1/queue verification, accessibility, and security review remain incomplete.
 
 ## Architecture
 
@@ -44,8 +46,9 @@ Target platform: Cloudflare Workers + Static Assets + D1, with Queues and Worker
 
 - `npm run typecheck`
 - `npm test`
+- CI also checks JavaScript syntax and migration schema compatibility with SQLite.
 
-These checks are defined but have not yet been executed in this environment. Do not treat the foundation as verified until they and the integration/security tests pass.
+The available checks passed on code commit `25726ecf` (20 unit tests). This does not verify live Cloudflare integration, end-to-end behavior, tenant isolation, accessibility, or production readiness.
 
 ## Release safety
 
