@@ -217,6 +217,7 @@ $("project-form").addEventListener("submit", async (event) => {
       body: JSON.stringify({
         name: $("project-name").value.trim(),
         description: $("project-description").value.trim(),
+        status: $("project-status").value,
         ...(isEditing ? { expectedRevision: Number($("project-revision").value) } : {})
       })
     });
@@ -280,6 +281,7 @@ $("data-list").addEventListener("click", async (event) => {
     $("project-revision").value = projectEditButton.dataset.projectRevision || "1";
     $("project-name").value = projectEditButton.dataset.projectName || "";
     $("project-description").value = projectEditButton.dataset.projectDescription || "";
+    $("project-status").value = projectEditButton.dataset.projectStatus || "planning";
     $("project-dialog-title").textContent = "Edit project";
     $("submit-project").textContent = "Save changes";
     $("project-form-error").textContent = "";
