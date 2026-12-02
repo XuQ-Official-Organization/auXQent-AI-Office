@@ -12,6 +12,8 @@ const sectionConfig = {
 };
 
 const $ = (id) => document.getElementById(id);
+let currentMember = null;
+let activeView = "overview";
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[char]));
@@ -63,14 +65,30 @@ function renderRecords(items, label) {
     row.className = "record-row";
     const main = document.createElement("div");
     const title = document.createElement("strong");
-    title.textContent = item.name || item.title || item.display_name || "Untitled record";
+    title.textContent = item.summary || item.name || item.title || item.display_name || "Untitled record";
     const meta = document.createElement("small");
-    meta.textContent = item.description || item.purpose || item.category || item.created_at || "";
+    meta.textContent = item.action_type
+      ? `${item.action_type} · ${item.risk_level || "risk pending"}`
+      : item.description || item.purpose || item.category || item.created_at || "";
     main.append(title, meta);
     const status = document.createElement("span");
     status.className = "record-status";
     status.textContent = item.status || "Registered";
     row.append(main, status);
+    if (activeView === "approvals" && currentMember?.role === "owner" && item.status === "pending") {
+      const actions = document.createElement("div");
+      actions.className = "record-actions";
+      for (const decision of ["approved", "rejected"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `record-action ${decision === "approved" ? "approve" : "reject"}`;
+        button.dataset.approvalAction = decision;
+        button.dataset.approvalId = item.id;
+        button.textContent = decision === "approved" ? "Review / approve" : "Reject";
+        actions.append(button);
+      }
+      row.append(actions);
+    }
     list.append(row);
   }
 }
@@ -86,6 +104,7 @@ async function loadOverview() {
 }
 
 async function openView(viewName) {
+  activeView = viewName;
   const config = sectionConfig[viewName] || sectionConfig.overview;
   document.querySelectorAll(".nav-item").forEach((button) => {
     button.classList.toggle("active", button.dataset.view === viewName);
@@ -127,7 +146,8 @@ async function refresh() {
     await api("/api/health");
     $("system-status").textContent = "API online";
     $("system-status").previousElementSibling.style.background = "var(--green)";
-    await api("/api/me");
+    const me = await api("/api/me");
+    currentMember = me.member;
     $("new-task-button").disabled = false;
     setNotice("Workspace connected", "Your Cloudflare Access identity and organization membership were verified.", "success");
     await openView(document.querySelector(".nav-item.active")?.dataset.view || "overview");
@@ -145,6 +165,46 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("data-list").addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest("button[data-approval-action]");
+  if (!button) return;
+  $("approval-id").value = button.dataset.approvalId || "";
+  $("approval-decision").value = button.dataset.approvalAction || "";
+  $("approval-action-summary").textContent = `You are about to ${button.dataset.approvalAction} this request. This records an owner decision only; it does not execute the underlying action.`;
+  $("approval-form-error").textContent = "";
+  $("approval-dialog").showModal();
+});
+$("close-approval-dialog").addEventListener("click", () => $("approval-dialog").close());
+$("cancel-approval-dialog").addEventListener("click", () => $("approval-dialog").close());
+$("approval-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-approval");
+  submit.disabled = true;
+  $("approval-form-error").textContent = "";
+  try {
+    const id = $("approval-id").value;
+    const response = await fetch(`/api/approvals/${encodeURIComponent(id)}/decision`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({
+        decision: $("approval-decision").value,
+        reason: $("approval-reason").value.trim()
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "The approval decision could not be saved.");
+    $("approval-dialog").close();
+    $("approval-form").reset();
+    setNotice("Owner decision recorded", "The approval record was updated. The underlying action was not executed.", "success");
+    await openView("approvals");
+  } catch (error) {
+    $("approval-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 $("bootstrap-button").addEventListener("click", async () => {
   const button = $("bootstrap-button");
   button.disabled = true;
