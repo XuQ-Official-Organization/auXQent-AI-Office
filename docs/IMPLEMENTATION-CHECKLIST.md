@@ -151,7 +151,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Read-only Cloudflare resource inventory completed: no Workers, D1 databases, or Queues found in that account at audit time.
 - [ ] Application implementation — IN PROGRESS; the current draft branch contains initial organization bootstrap, Access authentication/membership checks, tenant-scoped directory reads, project create/update with revision guards, draft task creation/cancellation, approval request/owner decision records, and Shared Brain document create/update/revision-history APIs. These features are not yet test-verified.
 - [ ] Frontend integration — IN PROGRESS; initial task and knowledge create forms plus owner approval/task cancellation controls are present, but full module workflows and accessibility/mobile verification remain.
-- [ ] Automated verification — NOT VERIFIED; a GitHub Actions typecheck/unit-test workflow was added, but no run result has been observed yet. The repository currently has no committed dependency lockfile.
+- [ ] Automated verification — PARTIALLY VERIFIED; TypeScript check and 14 unit tests passed on commit 6f7ea050. API/integration, tenant-isolation, migration, queue, browser, and accessibility checks remain unverified. The repository currently has no committed dependency lockfile.
 - [ ] Database migration validation — NOT VERIFIED; migration has not been applied or tested against an isolated database.
 - [ ] Remaining modules — NOT STARTED; orchestrator/runtime, queues, complete organization/projects/admin workflows, messenger, automation, provider quota ledger, MCP governance, analytics, monitoring, and full test coverage remain.
 - [ ] Cloudflare resource provisioning — NOT STARTED; requires a separate approved action.
