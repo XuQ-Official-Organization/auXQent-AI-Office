@@ -104,6 +104,8 @@
           <input type="hidden" id="project-id"><input type="hidden" id="project-revision">
           <label class="field-label" for="project-name">Project name</label>
           <input id="project-name" maxlength="120" required placeholder="Project name">
+          <label class="field-label" for="project-status">Status</label>
+          <select id="project-status"><option value="planning">Planning</option><option value="active">Active</option><option value="paused">Paused</option><option value="completed">Completed</option></select>
           <label class="field-label" for="project-description">Description <span>Optional</span></label>
           <textarea id="project-description" maxlength="4000" rows="4" placeholder="Goals, scope, and expected outcome."></textarea>
           <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-project-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-project">Create project</button></div>
