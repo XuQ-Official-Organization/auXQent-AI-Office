@@ -26,7 +26,7 @@ This repository currently contains:
 - Owner-only bootstrap for the initial departments, agents, rooms, and capabilities.
 - 20 unit tests plus CI checks for TypeScript, JavaScript syntax, and SQLite migration schema.
 
-**Important:** This remains an incomplete, non-production-ready draft. The latest code commit `25726ecf` passed the available automated checks; later documentation-only changes do not add runtime coverage. Queue execution, full orchestrator/agent runtime, provider quota enforcement, complete module workflows, API/tenant-isolation integration tests, live D1/queue verification, accessibility, and security review remain incomplete.
+**Important:** This remains an incomplete, non-production-ready draft. The latest implementation commit `55780c4d` adds decision and lesson list/create APIs. CI passed TypeScript, JavaScript syntax, SQLite migration schema smoke validation, and all 20 unit tests on that commit. The later checklist documentation commit `a077686d` has not yet received a separate CI run. Queue execution, full orchestrator/agent runtime, provider quota enforcement, complete module workflows, API/tenant-isolation integration tests, live D1/queue verification, accessibility, and security review remain incomplete.
 
 ## Architecture
 
