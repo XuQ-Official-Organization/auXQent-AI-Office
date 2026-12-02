@@ -95,6 +95,22 @@
         </article>
       </section>
 
+      <dialog id="task-dialog" class="modal" aria-labelledby="task-dialog-title">
+        <form id="task-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">WORK INTAKE</p><h2 id="task-dialog-title">Create a task</h2></div><button type="button" class="icon-button" id="close-task-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="task-title">Task title</label>
+          <input id="task-title" name="title" maxlength="160" required placeholder="What needs to be done?">
+          <label class="field-label" for="task-description">Description <span>Optional</span></label>
+          <textarea id="task-description" name="description" maxlength="8000" rows="4" placeholder="Add context, requirements, and expected outcome."></textarea>
+          <label class="field-label" for="task-priority">Priority</label>
+          <select id="task-priority" name="priority">
+            <option value="3">Normal</option><option value="1">Critical</option><option value="2">High</option><option value="4">Low</option><option value="5">Lowest</option>
+          </select>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-task-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-task">Create draft task</button></div>
+          <p id="task-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+
       <footer class="page-footer">
         <span>XûQ Nexus</span><span>Governed intelligence. Coordinated execution.</span><span>Build foundation · Not yet production-ready</span>
       </footer>
