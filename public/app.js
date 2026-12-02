@@ -123,6 +123,7 @@ async function openView(viewName) {
   $("current-section").textContent = config.title;
   $("page-title").textContent = config.title;
   $("page-subtitle").textContent = config.subtitle;
+  $("new-project-button").hidden = viewName !== "projects";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
   $("new-task-button").hidden = viewName !== "tasks";
 
@@ -177,6 +178,40 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("new-project-button").addEventListener("click", () => {
+  $("project-form-error").textContent = "";
+  $("project-dialog").showModal();
+  $("project-name").focus();
+});
+$("close-project-dialog").addEventListener("click", () => $("project-dialog").close());
+$("cancel-project-dialog").addEventListener("click", () => $("project-dialog").close());
+$("project-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-project");
+  submit.disabled = true;
+  $("project-form-error").textContent = "";
+  try {
+    const response = await fetch("/api/projects", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        name: $("project-name").value.trim(),
+        description: $("project-description").value.trim()
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Project could not be created.");
+    $("project-dialog").close();
+    $("project-form").reset();
+    setNotice("Project created", "The project is saved in planning status.", "success");
+    await openView("projects");
+  } catch (error) {
+    $("project-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 $("new-knowledge-button").addEventListener("click", () => {
   $("knowledge-form-error").textContent = "";
   $("knowledge-dialog").showModal();
