@@ -113,7 +113,7 @@
           <textarea id="automation-description" maxlength="4000" rows="3" placeholder="What should this automation eventually do?"></textarea>
           <label class="field-label" for="automation-trigger">Trigger type</label>
           <select id="automation-trigger"><option value="manual">Manual</option><option value="schedule">Schedule (paused)</option><option value="event">Event (paused)</option></select>
-          <p class="subtle-label">Definitions are saved paused. No schedule or action will execute.</p>
+          <p class="subtle-label">Definitions are saved paused. Only empty configs are accepted; no schedule or action will execute.</p>
           <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-automation-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-automation">Save paused automation</button></div>
           <p id="automation-form-error" class="form-error" role="alert"></p>
         </form>
