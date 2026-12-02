@@ -1,6 +1,6 @@
 import { requireMember, verifyAccessIdentity, AuthError } from "./auth";
 import type { Env, ApiErrorBody, AuthenticatedMember } from "./types";
-import { evaluatePolicy } from "./policy";
+import { evaluatePolicy, approvalGatedActions } from "./policy";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -286,6 +286,127 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           role: member.role,
         },
       }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/approvals" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send approval data as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 8_192) {
+        return error("BODY_TOO_LARGE", "The approval request exceeds the 8 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const actionType = typeof input.actionType === "string" ? input.actionType.trim() : "";
+      const targetType = typeof input.targetType === "string" ? input.targetType.trim() : "";
+      const targetId = typeof input.targetId === "string" ? input.targetId.trim() : "";
+      const summary = typeof input.summary === "string" ? input.summary.trim() : "";
+      if (!approvalGatedActions.has(actionType) || actionType === "billing.enable") {
+        return error("ACTION_NOT_APPROVABLE", "The requested action is not eligible for approval.", 400, requestId);
+      }
+      if (!targetType || targetType.length > 80 || !targetId || targetId.length > 160 || !summary || summary.length > 500) {
+        return error("INVALID_APPROVAL_REQUEST", "Target type, target ID, and a summary of at most 500 characters are required.", 400, requestId);
+      }
+
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "approval.request" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+
+      const riskLevel = ["production.deploy", "secrets.write", "data.delete"].includes(actionType)
+        ? "critical" : "high";
+      const approvalId = crypto.randomUUID();
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO approval_requests
+            (id, organization_id, requested_by_type, requested_by_id, action_type, target_type, target_id, summary, risk_level, status, expires_at)
+           VALUES (?, ?, 'member', ?, ?, ?, ?, ?, ?, 'pending', ?)`
+        ).bind(approvalId, member.organizationId, member.id, actionType, targetType, targetId, summary, riskLevel, expiresAt),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'approval.request', 'approval', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, approvalId, requestId, JSON.stringify({ actionType, targetType, targetId, riskLevel })),
+      ]);
+      return json({ approval: { id: approvalId, actionType, targetType, targetId, summary, riskLevel, status: "pending", expiresAt } }, 201, requestId);
+    }
+
+    const approvalDecisionMatch = url.pathname.match(/^\/api\/approvals\/([^/]+)\/decision$/);
+    if (approvalDecisionMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (member.role !== "owner") {
+        return error("OWNER_REQUIRED", "Only the organization owner may decide high-impact approval requests.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send the approval decision as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 2_048) {
+        return error("BODY_TOO_LARGE", "The approval decision exceeds the 2 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const decisionValue = input.decision === "approved" || input.decision === "rejected" ? input.decision : "";
+      const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+      if (!decisionValue || reason.length > 500) {
+        return error("INVALID_DECISION", "Choose approved or rejected and provide a reason of at most 500 characters.", 400, requestId);
+      }
+
+      const approvalId = approvalDecisionMatch[1];
+      const approval = await env.DB.prepare(
+        "SELECT id, action_type AS actionType, status FROM approval_requests WHERE id = ? AND organization_id = ?"
+      ).bind(approvalId, member.organizationId).first<{ id: string; actionType: string; status: string }>();
+      if (!approval) return error("APPROVAL_NOT_FOUND", "The approval request was not found.", 404, requestId);
+      if (approval.status !== "pending") {
+        return error("APPROVAL_ALREADY_DECIDED", "This approval request is no longer pending.", 409, requestId);
+      }
+
+      const updateResults = await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE approval_requests
+              SET status = ?, decided_by = ?, decision_reason = ?,
+                  decided_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id = ? AND organization_id = ? AND status = 'pending'
+              AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
+        ).bind(decisionValue, member.id, reason, approvalId, member.organizationId),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, reason, correlation_id, metadata_json)
+           SELECT ?, ?, 'member', ?, 'approval.decide', 'approval', ?, ?, ?, ?, ?
+           WHERE changes() = 1`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, approvalId, decisionValue, reason, requestId, JSON.stringify({ actionType: approval.actionType })),
+      ]);
+      if (updateResults[0]?.meta.changes !== 1) {
+        return error("APPROVAL_EXPIRED_OR_CHANGED", "The approval expired or was already decided.", 409, requestId);
+      }
+      return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
 
     if (url.pathname === "/api/tasks" && request.method === "POST") {
