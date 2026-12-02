@@ -10,6 +10,7 @@ export interface PolicyContext {
   requesterId?: string;
   approvalVerified?: boolean;
   approvalApproverId?: string;
+  approvalApproverRole?: Role;
   toolEnabled?: boolean;
   providerFreeEligible?: boolean;
   quotaAvailable?: boolean;
@@ -23,9 +24,9 @@ export interface PolicyDecision {
 const permissions: Record<Role, ReadonlySet<string>> = {
   owner: new Set([
     "organization.read", "organization.manage", "member.read", "member.manage",
-    "project.read", "project.create", "project.update", "project.archive",
+    "project.read", "project.create", "project.update",
     "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
-    "knowledge.read", "knowledge.create", "knowledge.update", "knowledge.delete",
+    "knowledge.read", "knowledge.create", "knowledge.update",
     "approval.read", "approval.decide", "automation.read", "automation.manage",
     "analytics.read", "audit.read", "provider.read", "provider.configure", "mcp.read",
   ]),
@@ -35,7 +36,7 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update", "knowledge.delete",
     "approval.read", "approval.decide", "automation.read", "automation.manage",
-    "analytics.read", "audit.read", "provider.read", "mcp.read",
+    "analytics.read", "audit.read", "provider.read", "provider.invoke", "mcp.read",
   ]),
   manager: new Set([
     "organization.read", "member.read", "project.read", "project.create", "project.update",
@@ -88,12 +89,14 @@ export function evaluatePolicy(context: PolicyContext): PolicyDecision {
     if (context.approvalVerified !== true || !context.approvalApproverId) {
       return { effect: "require_approval", reason: "This action requires a verified owner approval." };
     }
-    if (context.approvalApproverId === context.actorId ||
-        (context.requesterId && context.approvalApproverId === context.requesterId)) {
-      return { effect: "deny", reason: "An actor cannot approve their own request." };
-    }
-    if (context.role !== "owner") {
+    if (context.approvalApproverRole !== "owner") {
       return { effect: "deny", reason: "Only the organization owner may authorize this action." };
+    }
+    if (context.approvalApproverId === context.actorId && context.role !== "owner") {
+      return { effect: "deny", reason: "A non-owner actor cannot approve its own request." };
+    }
+    if (context.requesterId && context.approvalApproverId === context.requesterId && context.role !== "owner") {
+      return { effect: "deny", reason: "A non-owner requester cannot approve their own request." };
     }
   }
 
