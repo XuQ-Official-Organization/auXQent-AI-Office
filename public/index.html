@@ -56,6 +56,7 @@
         <div class="heading-actions">
           <button class="button button-quiet" id="bootstrap-button" hidden>Initialize owner workspace</button>
           <button class="button button-quiet" id="refresh-button">↻ Refresh</button>
+          <button class="button button-quiet" id="new-project-button" hidden>＋ New project</button>
           <button class="button button-quiet" id="new-knowledge-button" hidden>＋ Add knowledge</button>
           <button class="button button-primary" id="new-task-button" disabled title="Sign in to create a draft task">＋ New task</button>
         </div>
@@ -96,6 +97,18 @@
           <div id="data-list" class="record-list"><div class="empty-state"><strong>Choose a workspace section</strong></div></div>
         </article>
       </section>
+
+      <dialog id="project-dialog" class="modal" aria-labelledby="project-dialog-title">
+        <form id="project-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">PROJECTS</p><h2 id="project-dialog-title">Create a project</h2></div><button type="button" class="icon-button" id="close-project-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="project-name">Project name</label>
+          <input id="project-name" maxlength="120" required placeholder="Project name">
+          <label class="field-label" for="project-description">Description <span>Optional</span></label>
+          <textarea id="project-description" maxlength="4000" rows="4" placeholder="Goals, scope, and expected outcome."></textarea>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-project-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-project">Create project</button></div>
+          <p id="project-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
 
       <dialog id="knowledge-dialog" class="modal" aria-labelledby="knowledge-dialog-title">
         <form id="knowledge-form" class="modal-card">
