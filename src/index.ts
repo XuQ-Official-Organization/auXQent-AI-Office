@@ -9,7 +9,7 @@ const jsonHeaders = {
   "referrer-policy": "no-referrer",
 };
 
-function json(data: unknown, status = 200, requestId = crypto.randomUUID()): Response {
+function json(data: unknown, status: number = 200, requestId: string = crypto.randomUUID()): Response {
   return new Response(JSON.stringify(data), {
     status,
     headers: { ...jsonHeaders, "x-request-id": requestId },
