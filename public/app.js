@@ -69,7 +69,8 @@ function renderRecords(items, label) {
     const meta = document.createElement("small");
     meta.textContent = item.action_type
       ? `${item.action_type} · ${item.risk_level || "risk pending"}`
-      : item.description || item.purpose || item.category || item.created_at || "";
+      : item.decision || item.lesson || item.description || item.purpose || item.category || item.createdAt || item.created_at || "";
+    if (item.rationale) meta.textContent += ` · Rationale: ${item.rationale}`;
     main.append(title, meta);
     const status = document.createElement("span");
     status.className = "record-status";
@@ -149,6 +150,8 @@ async function openView(viewName) {
   $("new-conversation-button").hidden = viewName !== "messenger";
   $("new-project-button").hidden = viewName !== "projects";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
+  $("new-decision-button").hidden = viewName !== "knowledge";
+  $("new-lesson-button").hidden = viewName !== "knowledge";
   $("knowledge-search-form").hidden = viewName !== "knowledge";
   $("new-task-button").hidden = viewName !== "tasks";
 
@@ -422,6 +425,55 @@ $("knowledge-search-form").addEventListener("submit", async (event) => {
     submit.disabled = false;
   }
 });
+function openRecordDialog(type) {
+  const isDecision = type === "decision";
+  const dialog = $(isDecision ? "decision-dialog" : "lesson-dialog");
+  const form = $(isDecision ? "decision-form" : "lesson-form");
+  $(isDecision ? "decision-form-error" : "lesson-form-error").textContent = "";
+  form.reset();
+  dialog.showModal();
+  $(isDecision ? "decision-title" : "lesson-title").focus();
+}
+$("new-decision-button").addEventListener("click", () => openRecordDialog("decision"));
+$("new-lesson-button").addEventListener("click", () => openRecordDialog("lesson"));
+for (const type of ["decision", "lesson"]) {
+  const isDecision = type === "decision";
+  const dialogId = isDecision ? "decision-dialog" : "lesson-dialog";
+  const formId = isDecision ? "decision-form" : "lesson-form";
+  const errorId = isDecision ? "decision-form-error" : "lesson-form-error";
+  const submitId = isDecision ? "submit-decision" : "submit-lesson";
+  const endpoint = isDecision ? "/api/decisions" : "/api/lessons";
+  $(isDecision ? "close-decision-dialog" : "close-lesson-dialog").addEventListener("click", () => $(dialogId).close());
+  $(isDecision ? "cancel-decision-dialog" : "cancel-lesson-dialog").addEventListener("click", () => $(dialogId).close());
+  $(formId).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = $(submitId);
+    submit.disabled = true;
+    $(errorId).textContent = "";
+    const payload = {
+      title: $(isDecision ? "decision-title" : "lesson-title").value.trim(),
+      ...(isDecision
+        ? { decision: $("decision-text").value.trim(), rationale: $("decision-rationale").value.trim() }
+        : { lesson: $("lesson-text").value.trim() })
+    };
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST", credentials: "same-origin",
+        headers: { "content-type": "application/json", "accept": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || `Could not save ${type}.`);
+      $(dialogId).close();
+      setNotice(isDecision ? "Decision saved" : "Lesson saved", "The record was added to the organization knowledge base.", "success");
+      await openView("knowledge");
+    } catch (error) {
+      $(errorId).textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
 $("new-knowledge-button").addEventListener("click", () => {
   $("knowledge-form-error").textContent = "";
   $("knowledge-dialog").showModal();
