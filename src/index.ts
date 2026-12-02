@@ -1,5 +1,6 @@
 import { requireMember, AuthError } from "./auth";
 import type { Env, ApiErrorBody, AuthenticatedMember } from "./types";
+import { evaluatePolicy } from "./policy";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -101,6 +102,101 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           role: member.role,
         },
       }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/tasks" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send task data as application/json.", 415, requestId);
+      }
+      const contentLength = Number(request.headers.get("content-length") || "0");
+      if (contentLength > 16_384) {
+        return error("BODY_TOO_LARGE", "The task request exceeds the 16 KB limit.", 413, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) {
+        return error("BODY_TOO_LARGE", "The task request exceeds the 16 KB limit.", 413, requestId);
+      }
+
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const description = typeof input.description === "string" ? input.description.trim() : "";
+      const projectId = typeof input.projectId === "string" && input.projectId.trim() ? input.projectId.trim() : null;
+      const priority = input.priority === undefined ? 3 : Number(input.priority);
+      const idempotencyKey = request.headers.get("idempotency-key") || crypto.randomUUID();
+
+      if (!title || title.length > 160) {
+        return error("INVALID_TITLE", "Task title is required and must be 160 characters or fewer.", 400, requestId);
+      }
+      if (description.length > 8_000) {
+        return error("DESCRIPTION_TOO_LONG", "Task description must be 8,000 characters or fewer.", 400, requestId);
+      }
+      if (!Number.isInteger(priority) || priority < 1 || priority > 5) {
+        return error("INVALID_PRIORITY", "Task priority must be an integer from 1 to 5.", 400, requestId);
+      }
+      if (idempotencyKey.length > 128) {
+        return error("INVALID_IDEMPOTENCY_KEY", "The idempotency key must be 128 characters or fewer.", 400, requestId);
+      }
+
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.create" });
+      if (policy.effect !== "allow") {
+        return error("POLICY_DENIED", policy.reason, 403, requestId);
+      }
+
+      if (projectId) {
+        const project = await env.DB.prepare(
+          "SELECT id FROM projects WHERE id = ? AND organization_id = ?"
+        ).bind(projectId, member.organizationId).first<{ id: string }>();
+        if (!project) return error("PROJECT_NOT_FOUND", "The selected project does not exist in this organization.", 404, requestId);
+      }
+
+      const normalizedRequest = JSON.stringify({ title, description, projectId, priority });
+      const hashBuffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalizedRequest));
+      const requestHash = Array.from(new Uint8Array(hashBuffer)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+      const existing = await env.DB.prepare(
+        "SELECT id, request_hash AS requestHash FROM tasks WHERE organization_id = ? AND idempotency_key = ?"
+      ).bind(member.organizationId, idempotencyKey).first<{ id: string; requestHash: string | null }>();
+
+      if (existing) {
+        if (existing.requestHash !== requestHash) {
+          return error("IDEMPOTENCY_CONFLICT", "This idempotency key was already used for a different task request.", 409, requestId);
+        }
+        return json({ task: { id: existing.id }, replayed: true }, 200, requestId);
+      }
+
+      const taskId = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO tasks
+            (id, organization_id, project_id, title, description, status, priority, created_by, idempotency_key, request_hash)
+           VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)`
+        ).bind(taskId, member.organizationId, projectId, title, description, priority, member.id, idempotencyKey, requestHash),
+        env.DB.prepare(
+          `INSERT INTO task_events
+            (id, organization_id, task_id, actor_type, actor_id, event_type, to_status, reason, correlation_id)
+           VALUES (?, ?, ?, 'member', ?, 'created', 'draft', 'Task created by an organization member.', ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, requestId),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'task.create', 'task', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ priority, projectId })),
+      ]);
+
+      return json({ task: { id: taskId, title, description, status: "draft", priority, projectId } }, 201, requestId);
     }
 
     const listRoutes = [
