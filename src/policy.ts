@@ -103,8 +103,9 @@ export function evaluatePolicy(context: PolicyContext): PolicyDecision {
     if (context.approvalApproverRole !== "owner") {
       return { effect: "deny", reason: "Only the organization owner may authorize this action." };
     }
-    if (context.approvalApproverId === context.actorId && context.role !== "owner") {
-      return { effect: "deny", reason: "A non-owner actor cannot approve its own request." };
+    const requesterId = context.requesterId ?? context.actorId;
+    if (context.approvalApproverId === requesterId && context.role !== "owner") {
+      return { effect: "deny", reason: "A non-owner requester cannot approve its own request." };
     }
   }
 
