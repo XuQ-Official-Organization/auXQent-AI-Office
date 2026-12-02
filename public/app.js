@@ -127,6 +127,7 @@ async function refresh() {
     $("system-status").textContent = "API online";
     $("system-status").previousElementSibling.style.background = "var(--green)";
     await api("/api/me");
+    $("new-task-button").disabled = false;
     setNotice("Workspace connected", "Your Cloudflare Access identity and organization membership were verified.", "success");
     await openView(document.querySelector(".nav-item.active")?.dataset.view || "overview");
   } catch (error) {
@@ -140,4 +141,43 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("new-task-button").addEventListener("click", () => {
+  $("task-form-error").textContent = "";
+  $("task-dialog").showModal();
+  $("task-title").focus();
+});
+$("close-task-dialog").addEventListener("click", () => $("task-dialog").close());
+$("cancel-task-dialog").addEventListener("click", () => $("task-dialog").close());
+$("task-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-task");
+  submit.disabled = true;
+  $("task-form-error").textContent = "";
+  const payload = {
+    title: $("task-title").value.trim(),
+    description: $("task-description").value.trim(),
+    priority: Number($("task-priority").value)
+  };
+  try {
+    const response = await fetch("/api/tasks", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": crypto.randomUUID()
+      },
+      credentials: "same-origin",
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Task creation failed.");
+    $("task-dialog").close();
+    $("task-form").reset();
+    setNotice("Draft task created", "The task was saved. It has not been dispatched to an agent.", "success");
+    await openView("overview");
+  } catch (error) {
+    $("task-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 refresh();
