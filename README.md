@@ -49,4 +49,4 @@ These checks are defined but have not yet been executed in this environment. Do 
 
 ## Release safety
 
-No Cloudflare resources have been created for this project in the selected `auxqent@gmail.com` account at the time of the initial audit. No production deployment, database mutation, secret change, paid service, or external MCP execution is authorized by this repository.
+No Cloudflare resources had been created for this project in the selected Cloudflare account at the time of the initial audit. No production deployment, database mutation, secret change, paid service, or external MCP execution is authorized by this repository.
