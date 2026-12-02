@@ -124,7 +124,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return error("AUTH_ERROR", "The sign-in identity could not be verified.", 503, requestId);
     }
 
-    if (identity.email !== env.OWNER_EMAIL.toLowerCase()) {
+    if (identity.email !== env.OWNER_EMAIL.trim().toLowerCase()) {
       return error("OWNER_ONLY", "Only the configured workspace owner may initialize this organization.", 403, requestId);
     }
 
@@ -178,7 +178,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     for (const department of departmentSeeds) {
       statements.push(env.DB.prepare(
         "INSERT INTO departments (id, organization_id, name, description) VALUES (?, ?, ?, ?)"
-      ).bind(departmentIds.get(department.key), organizationId, department.name, department.description));
+      ).bind(departmentIds.get(department.key)!, organizationId, department.name, department.description));
     }
 
     for (const agent of agentSeeds) {
@@ -422,7 +422,17 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const response = await route(request, env, ctx);
-    return cors(request, response, env);
+    try {
+      const response = await route(request, env, ctx);
+      return cors(request, response, env);
+    } catch (cause) {
+      const requestId = crypto.randomUUID();
+      console.error(JSON.stringify({
+        event: "unhandled_request_error",
+        requestId,
+        errorName: cause instanceof Error ? cause.name : "UnknownError",
+      }));
+      return cors(request, error("INTERNAL_ERROR", "The request could not be completed.", 500, requestId), env);
+    }
   },
 };
