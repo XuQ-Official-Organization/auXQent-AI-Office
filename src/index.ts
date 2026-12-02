@@ -46,7 +46,7 @@ async function listForOrganization(
       values: [organizationId, safeLimit],
     },
     projects: {
-      sql: `SELECT id, name, description, status, owner_member_id, created_at, updated_at
+      sql: `SELECT id, name, description, status, owner_member_id, revision, created_at, updated_at
               FROM projects WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
       values: [organizationId, safeLimit],
     },
@@ -436,17 +436,17 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
       const projectId = projectMatch[1];
       if (!projectId) return error("INVALID_PROJECT_ID", "The project ID is invalid.", 400, requestId);
-      const expectedUpdatedAt = typeof input.expectedUpdatedAt === "string" ? input.expectedUpdatedAt : "";
-      if (!expectedUpdatedAt) return error("VERSION_REQUIRED", "Provide the project's updatedAt value from the version you opened.", 400, requestId);
+      const expectedRevision = Number(input.expectedRevision);
+      if (!Number.isInteger(expectedRevision) || expectedRevision < 1) return error("REVISION_REQUIRED", "Provide the project revision number you opened.", 400, requestId);
       const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.update" });
       if (decision.effect !== "allow") {
         return error("POLICY_DENIED", decision.reason, 403, requestId);
       }
       const existing = await env.DB.prepare(
-        "SELECT id, name, description, status, updated_at AS updatedAt FROM projects WHERE id = ? AND organization_id = ?"
-      ).bind(projectId, member.organizationId).first<{ id: string; name: string; description: string | null; status: string; updatedAt: string }>();
+        "SELECT id, name, description, status, revision FROM projects WHERE id = ? AND organization_id = ?"
+      ).bind(projectId, member.organizationId).first<{ id: string; name: string; description: string | null; status: string; revision: number }>();
       if (!existing) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
-      if (existing.updatedAt !== expectedUpdatedAt) {
+      if (existing.revision !== expectedRevision) {
         return error("PROJECT_VERSION_CONFLICT", "The project changed since you opened it. Reload before editing.", 409, requestId);
       }
 
@@ -459,21 +459,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
       const results = await env.DB.batch([
         env.DB.prepare(
-          `UPDATE projects SET name = ?, description = ?, status = ?,
+          `UPDATE projects SET name = ?, description = ?, status = ?, revision = revision + 1,
               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
-            WHERE id = ? AND organization_id = ? AND updated_at = ?`
-        ).bind(name, description, status, projectId, member.organizationId, expectedUpdatedAt),
+            WHERE id = ? AND organization_id = ? AND revision = ?`
+        ).bind(name, description, status, projectId, member.organizationId, expectedRevision),
         env.DB.prepare(
           `INSERT INTO audit_events
             (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
            SELECT ?, ?, 'member', ?, 'project.update', 'project', ?, 'allowed', ?, ?
              WHERE changes() = 1`
-        ).bind(crypto.randomUUID(), member.organizationId, member.id, projectId, requestId, JSON.stringify({ status })),
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, projectId, requestId, JSON.stringify({ status, fromRevision: expectedRevision, toRevision: expectedRevision + 1 })),
       ]);
       if (results[0]?.meta.changes !== 1) {
         return error("PROJECT_VERSION_CONFLICT", "The project changed before the update could be saved.", 409, requestId);
       }
-      return json({ project: { id: projectId, name, description, status } }, 200, requestId);
+      return json({ project: { id: projectId, name, description, status, revision: expectedRevision + 1 } }, 200, requestId);
     }
 
     if (url.pathname === "/api/projects" && request.method === "POST") {
@@ -519,7 +519,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
            VALUES (?, ?, 'member', ?, 'project.create', 'project', ?, 'allowed', ?, ?)`
         ).bind(crypto.randomUUID(), member.organizationId, member.id, projectId, requestId, JSON.stringify({ name })),
       ]);
-      return json({ project: { id: projectId, name, description, status: "planning", ownerMemberId: member.id } }, 201, requestId);
+      return json({ project: { id: projectId, name, description, status: "planning", ownerMemberId: member.id, revision: 1 } }, 201, requestId);
     }
 
     const cancelTaskMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/cancel$/);
