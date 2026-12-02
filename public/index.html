@@ -112,6 +112,19 @@
         </form>
       </dialog>
 
+      <dialog id="approval-dialog" class="modal" aria-labelledby="approval-dialog-title">
+        <form id="approval-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">OWNER DECISION</p><h2 id="approval-dialog-title">Review approval request</h2></div><button type="button" class="icon-button" id="close-approval-dialog" aria-label="Close">×</button></div>
+          <p id="approval-action-summary" class="approval-summary"></p>
+          <input type="hidden" id="approval-id">
+          <input type="hidden" id="approval-decision">
+          <label class="field-label" for="approval-reason">Decision reason</label>
+          <textarea id="approval-reason" maxlength="500" rows="4" required placeholder="Explain why this request is approved or rejected."></textarea>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-approval-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-approval">Submit decision</button></div>
+          <p id="approval-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+
       <footer class="page-footer">
         <span>XûQ Nexus</span><span>Governed intelligence. Coordinated execution.</span><span>Build foundation · Not yet production-ready</span>
       </footer>
