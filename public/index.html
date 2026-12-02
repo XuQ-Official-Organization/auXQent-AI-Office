@@ -56,6 +56,7 @@
         <div class="heading-actions">
           <button class="button button-quiet" id="bootstrap-button" hidden>Initialize owner workspace</button>
           <button class="button button-quiet" id="refresh-button">↻ Refresh</button>
+          <button class="button button-quiet" id="new-automation-button" hidden>＋ New automation</button>
           <button class="button button-quiet" id="new-conversation-button" hidden>＋ New conversation</button>
           <button class="button button-quiet" id="new-project-button" hidden>＋ New project</button>
           <button class="button button-quiet" id="new-knowledge-button" hidden>＋ Add knowledge</button>
@@ -102,6 +103,21 @@
           <div id="data-list" class="record-list"><div class="empty-state"><strong>Choose a workspace section</strong></div></div>
         </article>
       </section>
+
+      <dialog id="automation-dialog" class="modal" aria-labelledby="automation-dialog-title">
+        <form id="automation-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">AUTOMATION</p><h2 id="automation-dialog-title">Create automation</h2></div><button type="button" class="icon-button" id="close-automation-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="automation-name">Name</label>
+          <input id="automation-name" maxlength="120" required placeholder="Automation name">
+          <label class="field-label" for="automation-description">Description <span>Optional</span></label>
+          <textarea id="automation-description" maxlength="4000" rows="3" placeholder="What should this automation eventually do?"></textarea>
+          <label class="field-label" for="automation-trigger">Trigger type</label>
+          <select id="automation-trigger"><option value="manual">Manual</option><option value="schedule">Schedule (paused)</option><option value="event">Event (paused)</option></select>
+          <p class="subtle-label">Definitions are saved paused. No schedule or action will execute.</p>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-automation-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-automation">Save paused automation</button></div>
+          <p id="automation-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
 
       <dialog id="conversation-create-dialog" class="modal" aria-labelledby="conversation-create-title">
         <form id="conversation-create-form" class="modal-card">
