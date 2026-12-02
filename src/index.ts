@@ -410,6 +410,58 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
 
+    const cancelTaskMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/cancel$/);
+    if (cancelTaskMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      const taskId = cancelTaskMatch[1];
+      if (!taskId) return error("INVALID_TASK_ID", "The task ID is invalid.", 400, requestId);
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.cancel" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const task = await env.DB.prepare(
+        "SELECT id, created_by AS createdBy, status FROM tasks WHERE id = ? AND organization_id = ?"
+      ).bind(taskId, member.organizationId).first<{ id: string; createdBy: string | null; status: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      const canCancelAny = ["owner", "admin", "manager"].includes(member.role);
+      if (!canCancelAny && task.createdBy !== member.id) {
+        return error("TASK_ACCESS_DENIED", "You may cancel only tasks you created.", 403, requestId);
+      }
+      if (["succeeded", "failed", "cancelled", "expired"].includes(task.status)) {
+        return error("TASK_ALREADY_TERMINAL", "A completed or terminal task cannot be cancelled.", 409, requestId);
+      }
+
+      const results = await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE tasks
+              SET status = 'cancelled', lease_owner = NULL, lease_expires_at = NULL,
+                  completed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id = ? AND organization_id = ?
+              AND status IN ('draft','pending_approval','queued','leased','running','waiting_input','waiting_approval','retry_wait')`
+        ).bind(taskId, member.organizationId),
+        env.DB.prepare(
+          `INSERT INTO task_events
+            (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status, reason, correlation_id)
+           SELECT ?, ?, ?, 'member', ?, 'cancelled', ?, 'cancelled', 'Cancelled by an authorized workspace member.', ?
+             WHERE changes() = 1`
+        ).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, task.status, requestId),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           SELECT ?, ?, 'member', ?, 'task.cancel', 'task', ?, 'allowed', ?, ?
+             WHERE changes() = 1`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ fromStatus: task.status, toStatus: "cancelled" })),
+      ]);
+      if (results[0]?.meta.changes !== 1) {
+        return error("TASK_STATE_CONFLICT", "The task changed before cancellation could be saved.", 409, requestId);
+      }
+      return json({ task: { id: taskId, status: "cancelled" } }, 200, requestId);
+    }
+
     if (url.pathname === "/api/knowledge" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
