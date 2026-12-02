@@ -456,6 +456,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           !actionConfig || typeof actionConfig !== "object" || Array.isArray(actionConfig)) {
         return error("INVALID_AUTOMATION_CONFIG", "Trigger and action configuration must be JSON objects.", 400, requestId);
       }
+      if (Object.keys(triggerConfig).length > 0 || Object.keys(actionConfig).length > 0) {
+        return error("AUTOMATION_CONFIG_NOT_READY", "Only empty configurations are accepted until trigger/action schemas and runtime validation are implemented.", 400, requestId);
+      }
       const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "automation.manage" });
       if (decision.effect !== "allow") {
         return error("POLICY_DENIED", decision.reason, 403, requestId);
