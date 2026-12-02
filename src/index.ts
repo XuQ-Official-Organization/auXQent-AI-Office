@@ -81,7 +81,7 @@ async function listForOrganization(
 
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
-  const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
+  const requestId = crypto.randomUUID();
 
   if (request.method === "OPTIONS") {
     return new Response(null, {
