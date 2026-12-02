@@ -410,6 +410,165 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
 
+    if (url.pathname === "/api/knowledge" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send knowledge data as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 65_536) {
+        return error("BODY_TOO_LARGE", "The knowledge document exceeds the 64 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const content = typeof input.content === "string" ? input.content.trim() : "";
+      const category = typeof input.category === "string" ? input.category.trim() : "general";
+      const visibility = input.visibility === "private" ? "private" : input.visibility === "organization" ? "organization" : "";
+      const sourceUrl = typeof input.sourceUrl === "string" && input.sourceUrl.trim() ? input.sourceUrl.trim() : null;
+      const sourceLabel = typeof input.sourceLabel === "string" && input.sourceLabel.trim() ? input.sourceLabel.trim() : null;
+      if (!title || title.length > 200 || !content || content.length > 50_000 || !category || category.length > 80 || !visibility) {
+        return error("INVALID_KNOWLEDGE_DOCUMENT", "Provide a title (1–200 characters), content (1–50,000 characters), category (1–80 characters), and visibility of private or organization.", 400, requestId);
+      }
+      if (sourceLabel && sourceLabel.length > 160) {
+        return error("INVALID_SOURCE_LABEL", "The source label must be 160 characters or fewer.", 400, requestId);
+      }
+      if (sourceUrl) {
+        try {
+          const parsed = new URL(sourceUrl);
+          if (!["http:", "https:"].includes(parsed.protocol) || sourceUrl.length > 2_048) throw new Error("invalid");
+        } catch {
+          return error("INVALID_SOURCE_URL", "The source URL must be a valid HTTP or HTTPS URL.", 400, requestId);
+        }
+      }
+
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.create" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const documentId = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO knowledge_documents
+            (id, organization_id, title, content, category, visibility, source_url, source_label, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(documentId, member.organizationId, title, content, category, visibility, sourceUrl, sourceLabel, member.id, member.id),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'knowledge.create', 'knowledge_document', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, documentId, requestId, JSON.stringify({ visibility, category })),
+      ]);
+      return json({ document: { id: documentId, title, content, category, visibility, sourceUrl, sourceLabel, revision: 1 } }, 201, requestId);
+    }
+
+    const knowledgeMatch = url.pathname.match(/^\/api\/knowledge\/([^/]+)$/);
+    if (knowledgeMatch && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send knowledge updates as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 65_536) {
+        return error("BODY_TOO_LARGE", "The knowledge update exceeds the 64 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const documentId = knowledgeMatch[1];
+      if (!documentId) return error("INVALID_DOCUMENT_ID", "The document ID is invalid.", 400, requestId);
+      const expectedRevision = Number(input.expectedRevision);
+      if (!Number.isInteger(expectedRevision) || expectedRevision < 1) {
+        return error("REVISION_REQUIRED", "Provide the revision number you are editing.", 400, requestId);
+      }
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const content = typeof input.content === "string" ? input.content.trim() : "";
+      const category = typeof input.category === "string" ? input.category.trim() : "general";
+      const visibility = input.visibility === "private" ? "private" : input.visibility === "organization" ? "organization" : "";
+      const sourceUrl = typeof input.sourceUrl === "string" && input.sourceUrl.trim() ? input.sourceUrl.trim() : null;
+      const sourceLabel = typeof input.sourceLabel === "string" && input.sourceLabel.trim() ? input.sourceLabel.trim() : null;
+      if (!title || title.length > 200 || !content || content.length > 50_000 || !category || category.length > 80 || !visibility) {
+        return error("INVALID_KNOWLEDGE_DOCUMENT", "Provide a title (1–200 characters), content (1–50,000 characters), category (1–80 characters), and visibility of private or organization.", 400, requestId);
+      }
+      if (sourceLabel && sourceLabel.length > 160) {
+        return error("INVALID_SOURCE_LABEL", "The source label must be 160 characters or fewer.", 400, requestId);
+      }
+      if (sourceUrl) {
+        try {
+          const parsed = new URL(sourceUrl);
+          if (!["http:", "https:"].includes(parsed.protocol) || sourceUrl.length > 2_048) throw new Error("invalid");
+        } catch {
+          return error("INVALID_SOURCE_URL", "The source URL must be a valid HTTP or HTTPS URL.", 400, requestId);
+        }
+      }
+
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.update" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const existing = await env.DB.prepare(
+        `SELECT id, created_by AS createdBy, visibility, revision
+           FROM knowledge_documents WHERE id = ? AND organization_id = ?`
+      ).bind(documentId, member.organizationId).first<{ id: string; createdBy: string | null; visibility: string; revision: number }>();
+      if (!existing || (existing.visibility === "private" && existing.createdBy !== member.id && member.role !== "owner" && member.role !== "admin")) {
+        return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
+      }
+      if (existing.revision !== expectedRevision) {
+        return error("REVISION_CONFLICT", "The document changed since you opened it. Reload before editing.", 409, requestId);
+      }
+
+      const newRevision = expectedRevision + 1;
+      const results = await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO knowledge_revisions
+            (id, organization_id, document_id, revision, title, content, changed_by)
+           SELECT ?, organization_id, id, revision, title, content, ?
+             FROM knowledge_documents
+            WHERE id = ? AND organization_id = ? AND revision = ?`
+        ).bind(crypto.randomUUID(), member.id, documentId, member.organizationId, expectedRevision),
+        env.DB.prepare(
+          `UPDATE knowledge_documents
+              SET title = ?, content = ?, category = ?, visibility = ?, source_url = ?, source_label = ?,
+                  updated_by = ?, revision = revision + 1,
+                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id = ? AND organization_id = ? AND revision = ?`
+        ).bind(title, content, category, visibility, sourceUrl, sourceLabel, member.id, documentId, member.organizationId, expectedRevision),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           SELECT ?, ?, 'member', ?, 'knowledge.update', 'knowledge_document', ?, 'allowed', ?, ?
+             WHERE changes() = 1`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, documentId, requestId, JSON.stringify({ fromRevision: expectedRevision, toRevision: newRevision })),
+      ]);
+      if (results[1]?.meta.changes !== 1) {
+        return error("REVISION_CONFLICT", "The document changed before the update could be saved. Reload and retry.", 409, requestId);
+      }
+      return json({ document: { id: documentId, title, content, category, visibility, sourceUrl, sourceLabel, revision: newRevision } }, 200, requestId);
+    }
+
     if (url.pathname === "/api/tasks" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
