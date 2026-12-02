@@ -43,6 +43,7 @@ CREATE TABLE projects (
   description TEXT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('planning','active','paused','completed','archived')),
   owner_member_id TEXT REFERENCES members(id) ON DELETE SET NULL,
+  revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
