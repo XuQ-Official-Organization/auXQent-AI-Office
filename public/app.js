@@ -75,6 +75,16 @@ function renderRecords(items, label) {
     status.className = "record-status";
     status.textContent = item.status || "Registered";
     row.append(main, status);
+    if (activeView === "tasks" && item.id &&
+        !["succeeded", "failed", "cancelled", "expired"].includes(item.status) &&
+        (["owner", "admin", "manager"].includes(currentMember?.role) || item.created_by === currentMember?.id)) {
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "record-action reject";
+      cancel.dataset.taskCancel = item.id;
+      cancel.textContent = "Cancel task";
+      row.append(cancel);
+    }
     if (activeView === "approvals" && currentMember?.role === "owner" && item.status === "pending") {
       const actions = document.createElement("div");
       actions.className = "record-actions";
@@ -167,6 +177,27 @@ document.querySelectorAll(".nav-item").forEach((button) => {
 $("refresh-button").addEventListener("click", refresh);
 $("data-list").addEventListener("click", (event) => {
   if (!(event.target instanceof Element)) return;
+  const cancelButton = event.target.closest("button[data-task-cancel]");
+  if (cancelButton) {
+    const taskId = cancelButton.dataset.taskCancel;
+    if (!taskId || !window.confirm("Cancel this task? This cannot be undone.")) return;
+    cancelButton.disabled = true;
+    try {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "accept": "application/json" }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Task cancellation failed.");
+      setNotice("Task cancelled", "The task was marked cancelled. No agent execution was started.", "success");
+      await openView("tasks");
+    } catch (error) {
+      setNotice("Task cancellation failed", error.message, "error");
+      cancelButton.disabled = false;
+    }
+    return;
+  }
   const button = event.target.closest("button[data-approval-action]");
   if (!button) return;
   $("approval-id").value = button.dataset.approvalId || "";
