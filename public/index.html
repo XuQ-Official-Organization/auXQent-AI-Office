@@ -61,6 +61,8 @@
           <button class="button button-quiet" id="new-conversation-button" hidden>＋ New conversation</button>
           <button class="button button-quiet" id="new-project-button" hidden>＋ New project</button>
           <button class="button button-quiet" id="new-knowledge-button" hidden>＋ Add knowledge</button>
+          <button class="button button-quiet" id="new-decision-button" hidden>＋ Record decision</button>
+          <button class="button button-quiet" id="new-lesson-button" hidden>＋ Record lesson</button>
           <button class="button button-primary" id="new-task-button" disabled title="Sign in to create a draft task">＋ New task</button>
         </div>
       </section>
@@ -184,6 +186,31 @@
           <input id="knowledge-source-url" type="url" maxlength="2048" placeholder="https://…">
           <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-knowledge-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-knowledge">Save knowledge</button></div>
           <p id="knowledge-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+
+      <dialog id="decision-dialog" class="modal" aria-labelledby="decision-dialog-title">
+        <form id="decision-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">SHARED BRAIN</p><h2 id="decision-dialog-title">Record a decision</h2></div><button type="button" class="icon-button" id="close-decision-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="decision-title">Title</label>
+          <input id="decision-title" maxlength="200" required placeholder="Decision title">
+          <label class="field-label" for="decision-text">Decision</label>
+          <textarea id="decision-text" maxlength="12000" rows="4" required placeholder="What was decided?"></textarea>
+          <label class="field-label" for="decision-rationale">Rationale <span>Optional</span></label>
+          <textarea id="decision-rationale" maxlength="12000" rows="3" placeholder="Why was this decision made?"></textarea>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-decision-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-decision">Save decision</button></div>
+          <p id="decision-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="lesson-dialog" class="modal" aria-labelledby="lesson-dialog-title">
+        <form id="lesson-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">SHARED BRAIN</p><h2 id="lesson-dialog-title">Record a lesson</h2></div><button type="button" class="icon-button" id="close-lesson-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="lesson-title">Title</label>
+          <input id="lesson-title" maxlength="200" required placeholder="Lesson title">
+          <label class="field-label" for="lesson-text">Lesson</label>
+          <textarea id="lesson-text" maxlength="12000" rows="5" required placeholder="What did the team learn?"></textarea>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-lesson-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-lesson">Save lesson</button></div>
+          <p id="lesson-form-error" class="form-error" role="alert"></p>
         </form>
       </dialog>
 
