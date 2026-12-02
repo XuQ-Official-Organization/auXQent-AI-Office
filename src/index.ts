@@ -410,6 +410,72 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
 
+    const projectMatch = url.pathname.match(/^\/api\/projects\/([^/]+)$/);
+    if (projectMatch && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send project updates as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 8_192) {
+        return error("BODY_TOO_LARGE", "The project update exceeds the 8 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const projectId = projectMatch[1];
+      if (!projectId) return error("INVALID_PROJECT_ID", "The project ID is invalid.", 400, requestId);
+      const expectedUpdatedAt = typeof input.expectedUpdatedAt === "string" ? input.expectedUpdatedAt : "";
+      if (!expectedUpdatedAt) return error("VERSION_REQUIRED", "Provide the project's updatedAt value from the version you opened.", 400, requestId);
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.update" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const existing = await env.DB.prepare(
+        "SELECT id, name, description, status, updated_at AS updatedAt FROM projects WHERE id = ? AND organization_id = ?"
+      ).bind(projectId, member.organizationId).first<{ id: string; name: string; description: string | null; status: string; updatedAt: string }>();
+      if (!existing) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      if (existing.updatedAt !== expectedUpdatedAt) {
+        return error("PROJECT_VERSION_CONFLICT", "The project changed since you opened it. Reload before editing.", 409, requestId);
+      }
+
+      const name = input.name === undefined ? existing.name : typeof input.name === "string" ? input.name.trim() : "";
+      const description = input.description === undefined ? existing.description || "" : typeof input.description === "string" ? input.description.trim() : "";
+      const status = input.status === undefined ? existing.status : typeof input.status === "string" ? input.status : "";
+      if (!name || name.length > 120 || description.length > 4_000 || !["planning", "active", "paused", "completed"].includes(status)) {
+        return error("INVALID_PROJECT", "Name must be 1–120 characters, description at most 4,000 characters, and status planning, active, paused, or completed.", 400, requestId);
+      }
+
+      const results = await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE projects SET name = ?, description = ?, status = ?,
+              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id = ? AND organization_id = ? AND updated_at = ?`
+        ).bind(name, description, status, projectId, member.organizationId, expectedUpdatedAt),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           SELECT ?, ?, 'member', ?, 'project.update', 'project', ?, 'allowed', ?, ?
+             WHERE changes() = 1`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, projectId, requestId, JSON.stringify({ status })),
+      ]);
+      if (results[0]?.meta.changes !== 1) {
+        return error("PROJECT_VERSION_CONFLICT", "The project changed before the update could be saved.", 409, requestId);
+      }
+      return json({ project: { id: projectId, name, description, status } }, 200, requestId);
+    }
+
     if (url.pathname === "/api/projects" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
