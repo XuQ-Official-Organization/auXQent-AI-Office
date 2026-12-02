@@ -33,7 +33,7 @@ function cors(request: Request, response: Response, env: Env): Response {
 
 async function listForOrganization(
   env: Env,
-  table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests" | "conversations",
+  table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests" | "conversations" | "automations",
   organizationId: string,
   memberId: string,
   limit = 50,
@@ -77,6 +77,12 @@ async function listForOrganization(
       sql: `SELECT id, project_id AS projectId, room_id AS roomId, title,
                     created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
               FROM conversations WHERE organization_id = ? ORDER BY updated_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+    automations: {
+      sql: `SELECT id, name, description, trigger_type AS triggerType, trigger_config AS triggerConfig,
+                    status, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
+              FROM automations WHERE organization_id = ? ORDER BY updated_at DESC LIMIT ?`,
       values: [organizationId, safeLimit],
     },
   } as const;
@@ -414,6 +420,107 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("APPROVAL_EXPIRED_OR_CHANGED", "The approval expired or was already decided.", 409, requestId);
       }
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/automations" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send automation data as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 12_288) {
+        return error("BODY_TOO_LARGE", "The automation definition exceeds the 12 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const description = typeof input.description === "string" ? input.description.trim() : "";
+      const triggerType = typeof input.triggerType === "string" ? input.triggerType : "";
+      const triggerConfig = input.triggerConfig === undefined ? {} : input.triggerConfig;
+      const actionConfig = input.actionConfig === undefined ? {} : input.actionConfig;
+      if (!name || name.length > 120 || description.length > 4_000 || !["manual", "schedule", "event"].includes(triggerType)) {
+        return error("INVALID_AUTOMATION", "Provide a name, description up to 4,000 characters, and a manual, schedule, or event trigger.", 400, requestId);
+      }
+      if (!triggerConfig || typeof triggerConfig !== "object" || Array.isArray(triggerConfig) ||
+          !actionConfig || typeof actionConfig !== "object" || Array.isArray(actionConfig)) {
+        return error("INVALID_AUTOMATION_CONFIG", "Trigger and action configuration must be JSON objects.", 400, requestId);
+      }
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "automation.manage" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const automationId = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO automations
+            (id, organization_id, name, description, trigger_type, trigger_config, action_config, status, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'paused', ?)`
+        ).bind(automationId, member.organizationId, name, description, triggerType, JSON.stringify(triggerConfig), JSON.stringify(actionConfig), member.id),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'automation.create', 'automation', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, automationId, requestId, JSON.stringify({ triggerType, initialStatus: "paused" })),
+      ]);
+      return json({ automation: { id: automationId, name, description, triggerType, status: "paused" } }, 201, requestId);
+    }
+
+    const automationMatch = url.pathname.match(/^\/api\/automations\/([^/]+)$/);
+    if (automationMatch && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send automation changes as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 2_048) {
+        return error("BODY_TOO_LARGE", "The automation change exceeds the 2 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const automationId = automationMatch[1];
+      const status = input.status === "paused" || input.status === "disabled" ? input.status : "";
+      if (!automationId || !status) {
+        return error("INVALID_AUTOMATION_STATUS", "Only paused or disabled states are available through this endpoint. Activation is not implemented.", 400, requestId);
+      }
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "automation.manage" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const result = await env.DB.prepare(
+        `UPDATE automations SET status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE id = ? AND organization_id = ? AND status <> 'disabled'`
+      ).bind(status, automationId, member.organizationId).run();
+      if (result.meta.changes !== 1) {
+        return error("AUTOMATION_NOT_FOUND_OR_DISABLED", "The automation was not found or is already disabled.", 404, requestId);
+      }
+      await env.DB.prepare(
+        `INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+         VALUES (?, ?, 'member', ?, 'automation.pause_or_disable', 'automation', ?, 'allowed', ?, ?)`
+      ).bind(crypto.randomUUID(), member.organizationId, member.id, automationId, requestId, JSON.stringify({ status })).run();
+      return json({ automation: { id: automationId, status } }, 200, requestId);
     }
 
     if (url.pathname === "/api/conversations" && request.method === "POST") {
@@ -1032,6 +1139,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       ["/api/knowledge", "knowledge_documents"],
       ["/api/approvals", "approval_requests"],
       ["/api/conversations", "conversations"],
+      ["/api/automations", "automations"],
     ] as const;
 
     for (const [path, table] of listRoutes) {
@@ -1041,7 +1149,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           : table === "projects" ? "project.read"
           : table === "tasks" ? "task.read"
           : table === "knowledge_documents" ? "knowledge.read"
-          : table === "conversations" ? "conversation.read" : "approval.read";
+          : table === "conversations" ? "conversation.read"
+          : table === "automations" ? "automation.read" : "approval.read";
         const decision = evaluatePolicy({ actorId: member.id, role: member.role, action });
         if (decision.effect !== "allow") {
           return error("POLICY_DENIED", decision.reason, 403, requestId);
