@@ -291,13 +291,68 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     }
 
     if (url.pathname === "/api/organization" && request.method === "GET") {
+      const organization = await env.DB.prepare(
+        "SELECT name, revision FROM organizations WHERE id = ? AND status = 'active'"
+      ).bind(member.organizationId).first<{ name: string; revision: number }>();
+      if (!organization) return error("ORGANIZATION_NOT_FOUND", "The active organization was not found.", 404, requestId);
       return json({
         organization: {
           id: member.organizationId,
-          name: member.organizationName,
+          name: organization.name,
           role: member.role,
+          revision: organization.revision,
         },
       }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/organization" && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send organization settings as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 4_096) {
+        return error("BODY_TOO_LARGE", "The organization update exceeds the 4 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const expectedRevision = Number(input.expectedRevision);
+      if (!name || name.length < 2 || name.length > 120 || !Number.isInteger(expectedRevision) || expectedRevision < 1) {
+        return error("INVALID_ORGANIZATION", "Provide an organization name of 2–120 characters and the revision number you opened.", 400, requestId);
+      }
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "organization.manage" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const results = await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE organizations SET name = ?, revision = revision + 1,
+              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id = ? AND revision = ? AND status = 'active'`
+        ).bind(name, member.organizationId, expectedRevision),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           SELECT ?, ?, 'member', ?, 'organization.update', 'organization', ?, 'allowed', ?, ?
+             WHERE changes() = 1`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, member.organizationId, requestId, JSON.stringify({ fromRevision: expectedRevision, toRevision: expectedRevision + 1 })),
+      ]);
+      if (results[0]?.meta.changes !== 1) {
+        return error("ORGANIZATION_VERSION_CONFLICT", "The organization changed since you opened it. Reload before editing.", 409, requestId);
+      }
+      return json({ organization: { id: member.organizationId, name, role: member.role, revision: expectedRevision + 1 } }, 200, requestId);
     }
 
     if (url.pathname === "/api/approvals" && request.method === "POST") {
