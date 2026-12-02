@@ -638,6 +638,29 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ document: { id: documentId, title, content, category, visibility, sourceUrl, sourceLabel, revision: 1 } }, 201, requestId);
     }
 
+    if (url.pathname === "/api/knowledge/search" && request.method === "GET") {
+      const query = (url.searchParams.get("q") || "").trim();
+      if (query.length < 2 || query.length > 200) {
+        return error("INVALID_SEARCH_QUERY", "Search text must be between 2 and 200 characters.", 400, requestId);
+      }
+      const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || "25"), 1), 50);
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.read" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const result = await env.DB.prepare(
+        `SELECT id, project_id AS projectId, title, content, category, visibility,
+                source_url AS sourceUrl, source_label AS sourceLabel, revision,
+                created_at AS createdAt, updated_at AS updatedAt
+           FROM knowledge_documents
+          WHERE organization_id = ?
+            AND (visibility = 'organization' OR (visibility = 'private' AND created_by = ?))
+            AND instr(lower(title || ' ' || content), lower(?)) > 0
+          ORDER BY updated_at DESC LIMIT ?`
+      ).bind(member.organizationId, member.id, query, limit).all();
+      return json({ items: result.results, query, limit }, 200, requestId);
+    }
+
     const knowledgeRevisionMatch = url.pathname.match(/^\/api\/knowledge\/([^/]+)\/revisions$/);
     if (knowledgeRevisionMatch && request.method === "GET") {
       const documentId = knowledgeRevisionMatch[1];
