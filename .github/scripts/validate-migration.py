@@ -1,12 +1,14 @@
 from pathlib import Path
 import sqlite3
 
-migration_path = Path("db/migrations/0001_initial.sql")
-sql = migration_path.read_text(encoding="utf-8")
+migration_paths = sorted(Path("db/migrations").glob("*.sql"))
+if not migration_paths:
+    raise SystemExit("No SQL migrations found")
 
 connection = sqlite3.connect(":memory:")
 connection.execute("PRAGMA foreign_keys = ON")
-connection.executescript(sql)
+for migration_path in migration_paths:
+    connection.executescript(migration_path.read_text(encoding="utf-8"))
 
 required_tables = {
     "organizations", "members", "organization_members", "departments",
@@ -15,7 +17,7 @@ required_tables = {
     "knowledge_documents", "knowledge_revisions", "decisions", "lessons",
     "approval_requests", "policy_rules", "automations", "ai_providers",
     "ai_models", "ai_usage", "mcp_servers", "mcp_tools", "audit_events",
-    "system_state",
+    "system_state", "organization_invitations", "project_members", "project_milestones",\n    "agent_instruction_revisions", "task_attempts", "task_artifacts", "research_records",\n    "conversation_participants", "notifications", "automation_runs", "ai_quota_daily",\n    "mcp_tool_grants", "metric_snapshots", "incidents", "data_export_jobs", "retention_policies",
 }
 actual_tables = {
     row[0]
@@ -40,5 +42,19 @@ for column in ("idempotency_key", "request_hash", "lease_owner", "lease_expires_
     if column not in task_columns:
         raise SystemExit(f"tasks.{column} is missing")
 
-print(f"Migration validated: {len(required_tables)} required tables and critical columns present.")
+# Verify tenant-scoped operational tables and safe defaults.
+for table in ("project_members", "project_milestones", "task_attempts", "task_artifacts",
+              "research_records", "notifications", "automation_runs", "ai_quota_daily",
+              "mcp_tool_grants", "metric_snapshots", "incidents"):
+    columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+    if "organization_id" not in columns:
+        raise SystemExit(f"{table}.organization_id is missing")
+
+mcp_defaults = {
+    row[1]: row[4] for row in connection.execute("PRAGMA table_info(mcp_tool_grants)")
+}
+if mcp_defaults.get("enabled") not in ("0", "0"):
+    raise SystemExit("MCP tool grants must default to disabled")
+
+print(f"Validated {len(migration_paths)} migrations: {len(required_tables)} required tables and critical columns present.")
 connection.close()
