@@ -55,7 +55,7 @@ function renderRecords(items, label) {
     const strong = document.createElement("strong");
     strong.textContent = `No ${label.toLowerCase()} yet`;
     const p = document.createElement("p");
-    p.textContent = "This section is connected to the API. Records will appear here when its create and management workflows are implemented.";
+    p.textContent = "No records are available yet. Use the available create action to add the first item.";
     empty.append(strong, p);
     list.append(empty);
     return;
