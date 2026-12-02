@@ -68,8 +68,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
 
   if (!url.pathname.startsWith("/api/")) {
-    return new Response("XûQ Nexus — The AI Office of aûXQént", {
-      status: 200,
+    if (env.ASSETS) return env.ASSETS.fetch(request);
+    return new Response("XûQ Nexus static assets are not configured.", {
+      status: 503,
       headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
     });
   }
