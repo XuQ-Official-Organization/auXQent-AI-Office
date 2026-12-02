@@ -17,7 +17,10 @@ required_tables = {
     "knowledge_documents", "knowledge_revisions", "decisions", "lessons",
     "approval_requests", "policy_rules", "automations", "ai_providers",
     "ai_models", "ai_usage", "mcp_servers", "mcp_tools", "audit_events",
-    "system_state", "organization_invitations", "project_members", "project_milestones",\n    "agent_instruction_revisions", "task_attempts", "task_artifacts", "research_records",\n    "conversation_participants", "notifications", "automation_runs", "ai_quota_daily",\n    "mcp_tool_grants", "metric_snapshots", "incidents", "data_export_jobs", "retention_policies",
+    "system_state", "organization_invitations", "project_members", "project_milestones",
+    "agent_instruction_revisions", "task_attempts", "task_artifacts", "research_records",
+    "conversation_participants", "notifications", "automation_runs", "ai_quota_daily",
+    "mcp_tool_grants", "metric_snapshots", "incidents", "data_export_jobs", "retention_policies",
 }
 actual_tables = {
     row[0]
