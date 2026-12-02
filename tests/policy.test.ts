@@ -33,11 +33,12 @@ describe("evaluatePolicy", () => {
   it("prevents self-approval", () => {
     const result = evaluatePolicy({
       actorId: "owner-1",
-      role: "owner",
+      role: "agent",
       action: "external.send",
       requesterId: "agent-1",
       approvalVerified: true,
       approvalApproverId: "agent-1",
+      approvalApproverRole: "owner",
     });
     expect(result.effect).toBe("deny");
   });
@@ -45,7 +46,7 @@ describe("evaluatePolicy", () => {
   it("allows a high-impact action only after a verified owner approval", () => {
     const result = evaluatePolicy({
       actorId: "agent-1",
-      role: "owner",
+      role: "agent",
       action: "mcp.execute",
       toolEnabled: true,
       approvalVerified: true,
