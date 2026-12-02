@@ -1,4 +1,4 @@
-export type Role = "owner" | "admin" | "manager" | "member" | "viewer";
+export type Role = "owner" | "admin" | "manager" | "member" | "viewer" | "agent";
 export type PolicyEffect = "allow" | "deny" | "require_approval";
 
 export interface PolicyContext {
@@ -53,6 +53,11 @@ const permissions: Record<Role, ReadonlySet<string>> = {
   viewer: new Set([
     "organization.read", "project.read", "task.read", "knowledge.read", "approval.read",
     "analytics.read",
+  ]),
+  agent: new Set([
+    "organization.read", "project.read", "agent.read", "task.read", "task.create", "task.update",
+    "knowledge.read", "knowledge.create", "knowledge.update", "provider.invoke",
+    "mcp.execute", "external.send",
   ]),
 };
 
