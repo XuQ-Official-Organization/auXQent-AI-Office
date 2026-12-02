@@ -33,7 +33,7 @@ function cors(request: Request, response: Response, env: Env): Response {
 
 async function listForOrganization(
   env: Env,
-  table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests" | "conversations" | "automations",
+  table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests" | "conversations" | "automations" | "decisions" | "lessons",
   organizationId: string,
   memberId: string,
   limit = 50,
@@ -83,6 +83,18 @@ async function listForOrganization(
       sql: `SELECT id, name, description, trigger_type AS triggerType, trigger_config AS triggerConfig,
                     status, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
               FROM automations WHERE organization_id = ? ORDER BY updated_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+    decisions: {
+      sql: `SELECT id, project_id AS projectId, title, decision, rationale, status,
+                    decided_by AS decidedBy, created_at AS createdAt
+              FROM decisions WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+    lessons: {
+      sql: `SELECT id, project_id AS projectId, title, lesson, source_task_id AS sourceTaskId,
+                    created_by AS createdBy, created_at AS createdAt
+              FROM lessons WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
       values: [organizationId, safeLimit],
     },
   } as const;
@@ -1198,6 +1210,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       ["/api/approvals", "approval_requests"],
       ["/api/conversations", "conversations"],
       ["/api/automations", "automations"],
+      ["/api/decisions", "decisions"],
+      ["/api/lessons", "lessons"],
     ] as const;
 
     for (const [path, table] of listRoutes) {
@@ -1208,7 +1222,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           : table === "tasks" ? "task.read"
           : table === "knowledge_documents" ? "knowledge.read"
           : table === "conversations" ? "conversation.read"
-          : table === "automations" ? "automation.read" : "approval.read";
+          : table === "automations" ? "automation.read"
+          : table === "decisions" || table === "lessons" ? "knowledge.read" : "approval.read";
         const decision = evaluatePolicy({ actorId: member.id, role: member.role, action });
         if (decision.effect !== "allow") {
           return error("POLICY_DENIED", decision.reason, 403, requestId);
