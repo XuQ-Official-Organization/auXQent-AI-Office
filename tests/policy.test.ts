@@ -56,6 +56,22 @@ describe("evaluatePolicy", () => {
     expect(result.effect).toBe("allow");
   });
 
+  it("allows members to read internal conversations", () => {
+    expect(evaluatePolicy({
+      actorId: "member-1",
+      role: "member",
+      action: "conversation.read",
+    }).effect).toBe("allow");
+  });
+
+  it("allows viewers to read but not send internal messages", () => {
+    expect(evaluatePolicy({
+      actorId: "viewer-1",
+      role: "viewer",
+      action: "conversation.read",
+    }).effect).toBe("allow");
+  });
+
   it("allows members to send internal messages", () => {
     expect(evaluatePolicy({
       actorId: "member-1",
