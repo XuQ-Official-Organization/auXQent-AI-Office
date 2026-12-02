@@ -36,8 +36,9 @@ async function api(path) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message = body?.error?.message || `Request failed (${response.status})`;
-    throw new Error(message);
+    const failure = new Error(body?.error?.message || `Request failed (${response.status})`);
+    failure.code = body?.error?.code || "REQUEST_FAILED";
+    throw failure;
   }
   return body;
 }
@@ -133,6 +134,9 @@ async function refresh() {
   } catch (error) {
     $("system-status").textContent = "Setup required";
     $("system-status").previousElementSibling.style.background = "var(--orange)";
+    if (error.code === "MEMBERSHIP_REQUIRED") {
+      $("bootstrap-button").hidden = false;
+    }
     setNotice("Sign-in or workspace setup required", error.message, "error");
   }
 }
@@ -141,6 +145,26 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("bootstrap-button").addEventListener("click", async () => {
+  const button = $("bootstrap-button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/bootstrap", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "accept": "application/json" }
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Workspace initialization failed.");
+    button.hidden = true;
+    setNotice("XûQ Nexus initialized", "The owner workspace and inactive agent roster were created. No AI or external tools were activated.", "success");
+    await refresh();
+  } catch (error) {
+    setNotice("Workspace initialization blocked", error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+});
 $("new-task-button").addEventListener("click", () => {
   $("task-form-error").textContent = "";
   $("task-dialog").showModal();
