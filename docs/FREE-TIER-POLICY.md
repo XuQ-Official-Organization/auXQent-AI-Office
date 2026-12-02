@@ -13,12 +13,14 @@ The following are documented free-plan limits, not a guarantee of unlimited capa
 | Workers | 100,000 requests/day; 10 ms CPU per request | Requests may fail or be limited |
 | Workers AI | 10,000 Neurons/day | Further inference fails unless the account upgrades |
 | Queues | 10,000 operations/day; 24-hour retention | Queue operations are limited; messages have short retention |
-| D1 | Must be checked against the current D1 pricing page before provisioning | Enforce row, storage, and query ceilings |
+| D1 | 5 million rows read/day; 100,000 rows written/day; 5 GB total account storage; 500 MB per database; 10 databases/account | Queries fail after daily row limits; writes/schema changes stop at storage limits |
 
 Sources:
 - Cloudflare Workers limits: https://developers.cloudflare.com/workers/platform/limits/
 - Workers AI pricing: https://developers.cloudflare.com/workers-ai/platform/pricing/
 - Queues pricing: https://developers.cloudflare.com/queues/platform/pricing/
+- D1 pricing: https://developers.cloudflare.com/d1/platform/pricing/
+- D1 limits: https://developers.cloudflare.com/d1/platform/limits/
 
 Limits can change. Re-check official pricing and product docs before any resource creation or release.
 
