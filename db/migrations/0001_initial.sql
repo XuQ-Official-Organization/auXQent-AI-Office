@@ -338,3 +338,9 @@ CREATE INDEX idx_approvals_org_status ON approval_requests(organization_id, stat
 CREATE INDEX idx_messages_conversation_created ON messages(conversation_id, created_at);
 CREATE INDEX idx_audit_org_created ON audit_events(organization_id, created_at DESC);
 CREATE INDEX idx_ai_usage_org_created ON ai_usage(organization_id, created_at DESC);
+
+CREATE TABLE system_state (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
