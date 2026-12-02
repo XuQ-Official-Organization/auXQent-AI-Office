@@ -36,22 +36,34 @@ export async function requireMember(request: Request, env: Env): Promise<Authent
   const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
   if (!email) throw new AuthError("AUTH_EMAIL_MISSING", "The verified identity has no email claim.");
 
-  const row = await env.DB.prepare(
-    `SELECT m.id, m.email, m.display_name AS displayName,
-            o.id AS organizationId, o.name AS organizationName,
-            om.role
-       FROM members m
-       JOIN organization_members om ON om.member_id = m.id
-       JOIN organizations o ON o.id = om.organization_id
-      WHERE lower(m.email) = ?
-        AND m.status = 'active'
-        AND om.status = 'active'
-        AND o.status = 'active'
-      ORDER BY CASE om.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END
-      LIMIT 1`
-  ).bind(email).first<AuthenticatedMember>();
+  const requestedOrganizationId = request.headers.get("x-organization-id");
+  const sql = `SELECT m.id, m.email, m.display_name AS displayName,
+                      o.id AS organizationId, o.name AS organizationName,
+                      om.role
+                 FROM members m
+                 JOIN organization_members om ON om.member_id = m.id
+                 JOIN organizations o ON o.id = om.organization_id
+                WHERE lower(m.email) = ?
+                  AND m.status = 'active'
+                  AND om.status = 'active'
+                  AND o.status = 'active'
+                  ${requestedOrganizationId ? "AND o.id = ?" : ""}
+                ORDER BY CASE om.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END
+                LIMIT 2`;
+  const statement = requestedOrganizationId
+    ? env.DB.prepare(sql).bind(email, requestedOrganizationId)
+    : env.DB.prepare(sql).bind(email);
+  const memberships = await statement.all<AuthenticatedMember>();
+  const rows = memberships.results || [];
 
-  if (!row) throw new AuthError("MEMBERSHIP_REQUIRED", "This account is not an active member of an organization.");
+  if (rows.length === 0) {
+    throw new AuthError("MEMBERSHIP_REQUIRED", "This account is not an active member of the selected organization.");
+  }
+  if (!requestedOrganizationId && rows.length > 1) {
+    throw new AuthError("ORGANIZATION_SELECTION_REQUIRED", "This account belongs to more than one organization. Select an organization first.");
+  }
+  const row = rows[0];
+  if (!row) throw new AuthError("MEMBERSHIP_REQUIRED", "No active organization membership was found.");
   return row;
 }
 
