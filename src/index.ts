@@ -410,6 +410,52 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
 
+    if (url.pathname === "/api/projects" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send project data as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 8_192) {
+        return error("BODY_TOO_LARGE", "The project request exceeds the 8 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const description = typeof input.description === "string" ? input.description.trim() : "";
+      if (!name || name.length > 120 || description.length > 4_000) {
+        return error("INVALID_PROJECT", "Provide a project name of 1–120 characters and a description of at most 4,000 characters.", 400, requestId);
+      }
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.create" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const projectId = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO projects (id, organization_id, name, description, status, owner_member_id) VALUES (?, ?, ?, ?, 'planning', ?)"
+        ).bind(projectId, member.organizationId, name, description, member.id),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'project.create', 'project', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, projectId, requestId, JSON.stringify({ name })),
+      ]);
+      return json({ project: { id: projectId, name, description, status: "planning", ownerMemberId: member.id } }, 201, requestId);
+    }
+
     const cancelTaskMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/cancel$/);
     if (cancelTaskMatch && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
