@@ -1,0 +1,106 @@
+export type Role = "owner" | "admin" | "manager" | "member" | "viewer";
+export type PolicyEffect = "allow" | "deny" | "require_approval";
+
+export interface PolicyContext {
+  actorId: string;
+  role: Role;
+  action: string;
+  targetType?: string;
+  targetId?: string;
+  requesterId?: string;
+  approvalVerified?: boolean;
+  approvalApproverId?: string;
+  toolEnabled?: boolean;
+  providerFreeEligible?: boolean;
+  quotaAvailable?: boolean;
+}
+
+export interface PolicyDecision {
+  effect: PolicyEffect;
+  reason: string;
+}
+
+const permissions: Record<Role, ReadonlySet<string>> = {
+  owner: new Set([
+    "organization.read", "organization.manage", "member.read", "member.manage",
+    "project.read", "project.create", "project.update", "project.archive",
+    "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
+    "knowledge.read", "knowledge.create", "knowledge.update", "knowledge.delete",
+    "approval.read", "approval.decide", "automation.read", "automation.manage",
+    "analytics.read", "audit.read", "provider.read", "provider.configure", "mcp.read",
+  ]),
+  admin: new Set([
+    "organization.read", "member.read", "member.manage",
+    "project.read", "project.create", "project.update", "project.archive",
+    "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
+    "knowledge.read", "knowledge.create", "knowledge.update", "knowledge.delete",
+    "approval.read", "approval.decide", "automation.read", "automation.manage",
+    "analytics.read", "audit.read", "provider.read", "mcp.read",
+  ]),
+  manager: new Set([
+    "organization.read", "member.read", "project.read", "project.create", "project.update",
+    "agent.read", "task.read", "task.create", "task.update", "task.cancel",
+    "knowledge.read", "knowledge.create", "knowledge.update", "approval.read",
+    "automation.read", "analytics.read",
+  ]),
+  member: new Set([
+    "organization.read", "project.read", "task.read", "task.create", "task.update",
+    "knowledge.read", "knowledge.create", "knowledge.update", "approval.read",
+  ]),
+  viewer: new Set([
+    "organization.read", "project.read", "task.read", "knowledge.read", "approval.read",
+    "analytics.read",
+  ]),
+};
+
+const approvalGated = new Set([
+  "project.archive",
+  "knowledge.delete",
+  "automation.enable",
+  "external.send",
+  "mcp.execute",
+  "production.deploy",
+  "secrets.write",
+  "billing.enable",
+  "data.export",
+  "data.delete",
+]);
+
+export function evaluatePolicy(context: PolicyContext): PolicyDecision {
+  if (!context.actorId || !context.action) {
+    return { effect: "deny", reason: "Missing actor or action." };
+  }
+
+  if (context.action === "mcp.execute" && context.toolEnabled !== true) {
+    return { effect: "deny", reason: "MCP tool execution is disabled by default." };
+  }
+
+  if (context.action === "provider.invoke") {
+    if (context.providerFreeEligible !== true) {
+      return { effect: "deny", reason: "Provider/model is not verified as free eligible." };
+    }
+    if (context.quotaAvailable !== true) {
+      return { effect: "deny", reason: "The free-tier quota is exhausted or cannot be verified." };
+    }
+  }
+
+  if (approvalGated.has(context.action)) {
+    if (context.approvalVerified !== true || !context.approvalApproverId) {
+      return { effect: "require_approval", reason: "This action requires a verified owner approval." };
+    }
+    if (context.approvalApproverId === context.actorId ||
+        (context.requesterId && context.approvalApproverId === context.requesterId)) {
+      return { effect: "deny", reason: "An actor cannot approve their own request." };
+    }
+    if (context.role !== "owner") {
+      return { effect: "deny", reason: "Only the organization owner may authorize this action." };
+    }
+  }
+
+  const allowed = permissions[context.role]?.has(context.action) ?? false;
+  if (!allowed) {
+    return { effect: "deny", reason: "The role does not grant this action." };
+  }
+
+  return { effect: "allow", reason: "The action is allowed by the role policy." };
+}
