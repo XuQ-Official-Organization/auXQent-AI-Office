@@ -42,6 +42,31 @@ describe("evaluatePolicy", () => {
     expect(result.effect).toBe("deny");
   });
 
+  it("allows a high-impact action only after a verified owner approval", () => {
+    const result = evaluatePolicy({
+      actorId: "agent-1",
+      role: "owner",
+      action: "mcp.execute",
+      toolEnabled: true,
+      approvalVerified: true,
+      approvalApproverId: "owner-1",
+      approvalApproverRole: "owner",
+    });
+    expect(result.effect).toBe("allow");
+  });
+
+  it("always denies paid billing activation", () => {
+    const result = evaluatePolicy({
+      actorId: "owner-1",
+      role: "owner",
+      action: "billing.enable",
+      approvalVerified: true,
+      approvalApproverId: "owner-1",
+      approvalApproverRole: "owner",
+    });
+    expect(result.effect).toBe("deny");
+  });
+
   it("blocks paid or unverified AI models", () => {
     const result = evaluatePolicy({
       actorId: "owner-1",
