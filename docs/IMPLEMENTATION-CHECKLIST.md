@@ -1,0 +1,154 @@
+# XûQ Nexus — Complete Implementation Checklist
+
+**Rule:** Do not mark an item complete until code, integration, tests, security, and operational verification all pass. Status starts as NOT STARTED unless verified.
+
+Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
+
+## A. Foundation and governance
+- [ ] Product scope and domain model
+- [ ] Threat model and trust boundaries
+- [ ] Architecture decision records
+- [ ] Zero-cost policy and quota safeguards
+- [ ] Environment separation and configuration validation
+- [ ] Contribution and review rules
+
+## B. Organization
+- [ ] Organization profile and settings
+- [ ] Departments and teams
+- [ ] Membership and invitations
+- [ ] Roles and permission matrix
+- [ ] Organization-scoped data isolation
+- [ ] Ownership transfer and account recovery policy
+
+## C. Projects
+- [ ] Project CRUD and lifecycle
+- [ ] Project members and permissions
+- [ ] Milestones, goals, and status
+- [ ] Project-linked tasks and knowledge
+- [ ] Project activity and reporting
+
+## D. Agent workforce
+- [ ] Agent directory and profiles
+- [ ] Agent role, department, and responsibility
+- [ ] Agent instructions and versioning
+- [ ] Skill/capability registry
+- [ ] Tool grants and least-privilege enforcement
+- [ ] Agent budgets and free-model eligibility
+- [ ] Agent status, health, and activity
+- [ ] Agent rooms and working context
+
+## E. Central Agent and orchestration
+- [ ] Central Agent plan intake
+- [ ] Structured plan generation and validation
+- [ ] Task decomposition and dependency graph
+- [ ] Delegation and assignment
+- [ ] Policy check before every action
+- [ ] Human approval flow
+- [ ] Queue producer/consumer
+- [ ] Idempotency and duplicate protection
+- [ ] Leases, heartbeats, and expiry recovery
+- [ ] Bounded retries and backoff
+- [ ] Cancellation and timeout
+- [ ] Dead-letter/recovery handling
+- [ ] Task result and artifact provenance
+
+## F. AI Office experience
+- [ ] Office overview/dashboard
+- [ ] Department and room navigation
+- [ ] Agent work status and activity
+- [ ] Task board and task detail
+- [ ] Messenger and task-linked conversations
+- [ ] Notifications and unread state
+- [ ] Mobile responsive layout
+- [ ] Accessibility and keyboard support
+
+## G. Shared Brain and Knowledge
+- [ ] Knowledge document CRUD
+- [ ] Categories, tags, and source provenance
+- [ ] Decisions and rationale
+- [ ] Lessons learned
+- [ ] Research records
+- [ ] Project and agent notes
+- [ ] Permission-aware search
+- [ ] Revision history
+- [ ] Export and backup path
+- [ ] Retention and deletion policy
+
+## H. Automation
+- [ ] Automation definitions
+- [ ] Trigger and schedule validation
+- [ ] Safe execution context
+- [ ] Retry and failure policy
+- [ ] Owner pause/disable controls
+- [ ] Audit and quota accounting
+
+## I. AI Providers
+- [ ] Provider registry
+- [ ] Model capability metadata
+- [ ] Free-tier eligibility verification
+- [ ] Daily quota accounting
+- [ ] Request and output limits
+- [ ] Safe fallback to non-AI workflow only
+- [ ] No paid-provider fallback
+- [ ] AI usage audit and privacy controls
+
+## J. MCP
+- [ ] MCP server registry
+- [ ] Tool manifest and schema validation
+- [ ] Allow-list and per-tool scopes
+- [ ] Policy evaluation and approval
+- [ ] Timeouts and output-size limits
+- [ ] Audit trail
+- [ ] Disabled-by-default execution
+- [ ] Explicit owner activation required
+- [ ] Revocation and emergency kill switch
+
+## K. Analytics and monitoring
+- [ ] Task throughput and latency
+- [ ] Agent activity and success rates
+- [ ] Queue depth and quota consumption
+- [ ] AI usage and daily remaining budget
+- [ ] Error rates and health status
+- [ ] Audit event explorer
+- [ ] Alerts and owner-visible incidents
+- [ ] Retention and export controls
+
+## L. Administration and security
+- [ ] Secure authentication/session lifecycle
+- [ ] Server-side RBAC on every route
+- [ ] Tenant isolation tests
+- [ ] CSRF and rate limiting
+- [ ] Input validation and output encoding
+- [ ] Security headers and CSP
+- [ ] Secret handling and redaction
+- [ ] Immutable approval/audit history
+- [ ] Backup and recovery procedure
+- [ ] Account lockout and recovery path
+- [ ] Dependency and supply-chain checks
+
+## M. Verification and release
+- [ ] Unit tests
+- [ ] API/integration tests
+- [ ] Database migration tests
+- [ ] Queue/task lifecycle tests
+- [ ] Authorization and tenant-isolation tests
+- [ ] AI quota-exhaustion tests
+- [ ] MCP-deny-by-default tests
+- [ ] Accessibility checks
+- [ ] Mobile viewport checks
+- [ ] Performance and free-quota tests
+- [ ] Security review
+- [ ] Documentation review
+- [ ] Release candidate verification
+- [ ] Owner approval for production changes
+- [ ] Production deployment (requires separate explicit approval)
+- [ ] Post-deployment verification (requires deployment approval)
+
+## Current verified status
+
+- [x] Repository identity corrected and verified.
+- [x] Cloudflare connection identity verified as auxqent@gmail.com.
+- [x] Read-only Cloudflare resource inventory completed: no Workers, D1 databases, or Queues found in that account at audit time.
+- [ ] Application implementation — NOT STARTED.
+- [ ] Cloudflare resource provisioning — NOT STARTED; requires a separate approved action.
+- [ ] Production deployment — NOT STARTED; requires explicit approval.
