@@ -3,6 +3,7 @@ export interface Env {
   ASSETS: Fetcher;
   ACCESS_TEAM_DOMAIN: string;
   ACCESS_AUD: string;
+  OWNER_EMAIL: string;
   APP_ORIGIN?: string;
 }
 
