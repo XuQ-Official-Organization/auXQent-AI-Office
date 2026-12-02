@@ -56,6 +56,7 @@
         <div class="heading-actions">
           <button class="button button-quiet" id="bootstrap-button" hidden>Initialize owner workspace</button>
           <button class="button button-quiet" id="refresh-button">↻ Refresh</button>
+          <button class="button button-quiet" id="organization-settings-button" hidden>Organization settings</button>
           <button class="button button-quiet" id="new-automation-button" hidden>＋ New automation</button>
           <button class="button button-quiet" id="new-conversation-button" hidden>＋ New conversation</button>
           <button class="button button-quiet" id="new-project-button" hidden>＋ New project</button>
@@ -103,6 +104,17 @@
           <div id="data-list" class="record-list"><div class="empty-state"><strong>Choose a workspace section</strong></div></div>
         </article>
       </section>
+
+      <dialog id="organization-settings-dialog" class="modal" aria-labelledby="organization-settings-title">
+        <form id="organization-settings-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">ORGANIZATION</p><h2 id="organization-settings-title">Organization settings</h2></div><button type="button" class="icon-button" id="close-organization-settings" aria-label="Close">×</button></div>
+          <input type="hidden" id="organization-revision">
+          <label class="field-label" for="organization-name">Organization name</label>
+          <input id="organization-name" maxlength="120" required>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-organization-settings">Cancel</button><button type="submit" class="button button-primary" id="save-organization-settings">Save changes</button></div>
+          <p id="organization-settings-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
 
       <dialog id="automation-dialog" class="modal" aria-labelledby="automation-dialog-title">
         <form id="automation-form" class="modal-card">
