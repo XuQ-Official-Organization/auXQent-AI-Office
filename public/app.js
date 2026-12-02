@@ -235,6 +235,7 @@ $("organization-settings-form").addEventListener("submit", async (event) => {
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result?.error?.message || "Organization settings could not be saved.");
     $("organization-revision").value = String(result.organization.revision);
+    if (currentMember) currentMember.organizationName = result.organization.name;
     $("organization-settings-dialog").close();
     setNotice("Organization updated", "The organization profile name was saved.", "success");
   } catch (error) {
