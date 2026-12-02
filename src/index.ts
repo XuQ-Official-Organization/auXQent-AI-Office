@@ -33,7 +33,7 @@ function cors(request: Request, response: Response, env: Env): Response {
 
 async function listForOrganization(
   env: Env,
-  table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests",
+  table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests" | "conversations",
   organizationId: string,
   memberId: string,
   limit = 50,
@@ -71,6 +71,12 @@ async function listForOrganization(
                     summary, risk_level, status, decided_by, decision_reason, expires_at,
                     decided_at, created_at
               FROM approval_requests WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`,
+      values: [organizationId, safeLimit],
+    },
+    conversations: {
+      sql: `SELECT id, project_id AS projectId, room_id AS roomId, title,
+                    created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
+              FROM conversations WHERE organization_id = ? ORDER BY updated_at DESC LIMIT ?`,
       values: [organizationId, safeLimit],
     },
   } as const;
@@ -894,6 +900,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       ["/api/tasks", "tasks"],
       ["/api/knowledge", "knowledge_documents"],
       ["/api/approvals", "approval_requests"],
+      ["/api/conversations", "conversations"],
     ] as const;
 
     for (const [path, table] of listRoutes) {
@@ -902,7 +909,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         const action = table === "agents" ? "agent.read"
           : table === "projects" ? "project.read"
           : table === "tasks" ? "task.read"
-          : table === "knowledge_documents" ? "knowledge.read" : "approval.read";
+          : table === "knowledge_documents" ? "knowledge.read"
+          : table === "conversations" ? "conversation.read" : "approval.read";
         const decision = evaluatePolicy({ actorId: member.id, role: member.role, action });
         if (decision.effect !== "allow") {
           return error("POLICY_DENIED", decision.reason, 403, requestId);
