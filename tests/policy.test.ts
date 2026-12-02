@@ -159,4 +159,44 @@ describe("evaluatePolicy", () => {
     });
     expect(result.effect).toBe("deny");
   });
+
+  it("allows members to create Shared Brain records", () => {
+    expect(evaluatePolicy({
+      actorId: "member-1",
+      role: "member",
+      action: "knowledge.create",
+    }).effect).toBe("allow");
+  });
+
+  it("allows managers to create Shared Brain records", () => {
+    expect(evaluatePolicy({
+      actorId: "manager-1",
+      role: "manager",
+      action: "knowledge.create",
+    }).effect).toBe("allow");
+  });
+
+  it("keeps viewers read-only for Shared Brain records", () => {
+    expect(evaluatePolicy({
+      actorId: "viewer-1",
+      role: "viewer",
+      action: "knowledge.create",
+    }).effect).toBe("deny");
+  });
+
+  it("allows viewers to read Shared Brain records", () => {
+    expect(evaluatePolicy({
+      actorId: "viewer-1",
+      role: "viewer",
+      action: "knowledge.read",
+    }).effect).toBe("allow");
+  });
+
+  it("does not allow agents to manage organization membership", () => {
+    expect(evaluatePolicy({
+      actorId: "agent-1",
+      role: "agent",
+      action: "member.manage",
+    }).effect).toBe("deny");
+  });
 });
