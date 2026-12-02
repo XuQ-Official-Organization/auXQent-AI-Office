@@ -56,6 +56,14 @@ describe("evaluatePolicy", () => {
     expect(result.effect).toBe("allow");
   });
 
+  it("allows members to request cancellation, with ownership checked by the task API", () => {
+    expect(evaluatePolicy({
+      actorId: "member-1",
+      role: "member",
+      action: "task.cancel",
+    }).effect).toBe("allow");
+  });
+
   it("allows members to request owner approval", () => {
     const result = evaluatePolicy({
       actorId: "member-1",
