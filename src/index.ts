@@ -1202,6 +1202,92 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ task: { id: taskId, title, description, status: "draft", priority, projectId } }, 201, requestId);
     }
 
+    if ((url.pathname === "/api/decisions" || url.pathname === "/api/lessons") && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) {
+        return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      }
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send knowledge data as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 32_768) {
+        return error("BODY_TOO_LARGE", "The knowledge record exceeds the 32 KB limit.", 413, requestId);
+      }
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        }
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const projectId = typeof input.projectId === "string" && input.projectId.trim() ? input.projectId.trim() : null;
+      if (!title || title.length > 200) {
+        return error("INVALID_TITLE", "Title is required and must be 200 characters or fewer.", 400, requestId);
+      }
+      if (projectId) {
+        const project = await env.DB.prepare(
+          "SELECT id FROM projects WHERE id = ? AND organization_id = ?"
+        ).bind(projectId, member.organizationId).first<{ id: string }>();
+        if (!project) return error("PROJECT_NOT_FOUND", "The selected project does not exist in this organization.", 404, requestId);
+      }
+
+      const isDecision = url.pathname === "/api/decisions";
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: isDecision ? "knowledge.create" : "knowledge.create" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const id = crypto.randomUUID();
+      if (isDecision) {
+        const decisionText = typeof input.decision === "string" ? input.decision.trim() : "";
+        const rationale = typeof input.rationale === "string" ? input.rationale.trim() : "";
+        if (!decisionText || decisionText.length > 12_000 || rationale.length > 12_000) {
+          return error("INVALID_DECISION", "Decision text is required (max 12,000 characters); rationale must be 12,000 characters or fewer.", 400, requestId);
+        }
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO decisions (id, organization_id, project_id, title, decision, rationale, status, decided_by)
+             VALUES (?, ?, ?, ?, ?, ?, 'active', ?)`
+          ).bind(id, member.organizationId, projectId, title, decisionText, rationale, member.id),
+          env.DB.prepare(
+            `INSERT INTO audit_events
+              (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+             VALUES (?, ?, 'member', ?, 'knowledge.decision.create', 'decision', ?, 'allowed', ?, ?)`
+          ).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ projectId })),
+        ]);
+        return json({ decision: { id, projectId, title, decision: decisionText, rationale, status: "active" } }, 201, requestId);
+      }
+
+      const lesson = typeof input.lesson === "string" ? input.lesson.trim() : "";
+      const sourceTaskId = typeof input.sourceTaskId === "string" && input.sourceTaskId.trim() ? input.sourceTaskId.trim() : null;
+      if (!lesson || lesson.length > 12_000) {
+        return error("INVALID_LESSON", "Lesson text is required and must be 12,000 characters or fewer.", 400, requestId);
+      }
+      if (sourceTaskId) {
+        const task = await env.DB.prepare(
+          "SELECT id FROM tasks WHERE id = ? AND organization_id = ?"
+        ).bind(sourceTaskId, member.organizationId).first<{ id: string }>();
+        if (!task) return error("SOURCE_TASK_NOT_FOUND", "The source task does not exist in this organization.", 404, requestId);
+      }
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO lessons (id, organization_id, project_id, title, lesson, source_task_id, created_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).bind(id, member.organizationId, projectId, title, lesson, sourceTaskId, member.id),
+        env.DB.prepare(
+          `INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+           VALUES (?, ?, 'member', ?, 'knowledge.lesson.create', 'lesson', ?, 'allowed', ?, ?)`
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ projectId, sourceTaskId })),
+      ]);
+      return json({ lesson: { id, projectId, title, lesson, sourceTaskId } }, 201, requestId);
+    }
+
     const listRoutes = [
       ["/api/agents", "agents"],
       ["/api/projects", "projects"],
