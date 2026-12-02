@@ -1,0 +1,143 @@
+const sectionConfig = {
+  overview: { title: "Overview", subtitle: "One coordinated office for people, agents, knowledge, and work." },
+  workforce: { title: "AI Workforce", subtitle: "Specialized agents, responsibilities, and operating status.", endpoint: "/api/agents", label: "Agents" },
+  projects: { title: "Projects", subtitle: "Organization projects and their current status.", endpoint: "/api/projects", label: "Projects" },
+  tasks: { title: "Task Engine", subtitle: "Work intake, delegation, execution, and recovery.", endpoint: "/api/tasks", label: "Tasks" },
+  knowledge: { title: "Shared Brain", subtitle: "Organizational knowledge, decisions, and lessons.", endpoint: "/api/knowledge", label: "Knowledge records" },
+  messenger: { title: "Messenger", subtitle: "Conversations and coordination across the office." },
+  approvals: { title: "Approvals", subtitle: "Owner-controlled decisions for sensitive operations.", endpoint: "/api/approvals", label: "Approval requests" },
+  automation: { title: "Automation", subtitle: "Controlled schedules and repeatable workflows." },
+  analytics: { title: "Analytics", subtitle: "Operational performance, usage, and reliability." },
+  administration: { title: "Administration", subtitle: "Organization, access, providers, and security controls." }
+};
+
+const $ = (id) => document.getElementById(id);
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[char]));
+
+function setNotice(title, detail, kind = "") {
+  const notice = $("notice");
+  notice.className = `notice ${kind}`.trim();
+  notice.replaceChildren();
+  const strong = document.createElement("strong");
+  const span = document.createElement("span");
+  strong.textContent = title;
+  span.textContent = detail;
+  notice.append(strong, span);
+}
+
+async function api(path) {
+  const response = await fetch(path, {
+    method: "GET",
+    headers: { "accept": "application/json" },
+    credentials: "same-origin",
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = body?.error?.message || `Request failed (${response.status})`;
+    throw new Error(message);
+  }
+  return body;
+}
+
+function renderRecords(items, label) {
+  $("record-count").textContent = `${items.length} ${label.toLowerCase()}`;
+  const list = $("data-list");
+  list.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    const strong = document.createElement("strong");
+    strong.textContent = `No ${label.toLowerCase()} yet`;
+    const p = document.createElement("p");
+    p.textContent = "This section is connected to the API. Records will appear here when its create and management workflows are implemented.";
+    empty.append(strong, p);
+    list.append(empty);
+    return;
+  }
+  for (const item of items) {
+    const row = document.createElement("div");
+    row.className = "record-row";
+    const main = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = item.name || item.title || item.display_name || "Untitled record";
+    const meta = document.createElement("small");
+    meta.textContent = item.description || item.purpose || item.category || item.created_at || "";
+    main.append(title, meta);
+    const status = document.createElement("span");
+    status.className = "record-status";
+    status.textContent = item.status || "Registered";
+    row.append(main, status);
+    list.append(row);
+  }
+}
+
+async function loadOverview() {
+  const [agents, projects, tasks, approvals] = await Promise.all([
+    api("/api/agents"), api("/api/projects"), api("/api/tasks"), api("/api/approvals")
+  ]);
+  $("metric-agents").textContent = agents.items.length;
+  $("metric-projects").textContent = projects.items.filter((x) => x.status === "active").length;
+  $("metric-tasks").textContent = tasks.items.filter((x) => !["succeeded", "failed", "cancelled", "expired"].includes(x.status)).length;
+  $("metric-approvals").textContent = approvals.items.filter((x) => x.status === "pending").length;
+}
+
+async function openView(viewName) {
+  const config = sectionConfig[viewName] || sectionConfig.overview;
+  document.querySelectorAll(".nav-item").forEach((button) => {
+    button.classList.toggle("active", button.dataset.view === viewName);
+  });
+  document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
+  $("current-section").textContent = config.title;
+  $("page-title").textContent = config.title;
+  $("page-subtitle").textContent = config.subtitle;
+
+  if (viewName === "overview") {
+    $("overview-view").classList.add("active");
+    try { await loadOverview(); }
+    catch (error) { setNotice("Sign-in or workspace setup required", error.message, "error"); }
+    return;
+  }
+
+  $("data-view").classList.add("active");
+  $("data-eyebrow").textContent = "OFFICE DIRECTORY";
+  $("data-title").textContent = config.title;
+  $("record-count").textContent = "Loading";
+  $("data-list").textContent = "Loading records…";
+
+  if (!config.endpoint) {
+    $("record-count").textContent = "Not connected";
+    $("data-list").textContent = "This module is planned; its backend workflow has not been implemented yet.";
+    return;
+  }
+  try {
+    const data = await api(config.endpoint);
+    renderRecords(data.items || [], config.label || "Records");
+  } catch (error) {
+    $("record-count").textContent = "Unavailable";
+    $("data-list").textContent = error.message;
+  }
+}
+
+async function refresh() {
+  try {
+    await api("/api/health");
+    $("system-status").textContent = "API online";
+    $("system-status").previousElementSibling.style.background = "var(--green)";
+    await api("/api/me");
+    setNotice("Workspace connected", "Your Cloudflare Access identity and organization membership were verified.", "success");
+    await openView(document.querySelector(".nav-item.active")?.dataset.view || "overview");
+  } catch (error) {
+    $("system-status").textContent = "Setup required";
+    $("system-status").previousElementSibling.style.background = "var(--orange)";
+    setNotice("Sign-in or workspace setup required", error.message, "error");
+  }
+}
+
+document.querySelectorAll(".nav-item").forEach((button) => {
+  button.addEventListener("click", () => openView(button.dataset.view));
+});
+$("refresh-button").addEventListener("click", refresh);
+refresh();
