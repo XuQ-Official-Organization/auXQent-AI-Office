@@ -56,6 +56,22 @@ describe("evaluatePolicy", () => {
     expect(result.effect).toBe("allow");
   });
 
+  it("allows members to send internal messages", () => {
+    expect(evaluatePolicy({
+      actorId: "member-1",
+      role: "member",
+      action: "message.send",
+    }).effect).toBe("allow");
+  });
+
+  it("keeps viewers read-only in the messenger", () => {
+    expect(evaluatePolicy({
+      actorId: "viewer-1",
+      role: "viewer",
+      action: "message.send",
+    }).effect).toBe("deny");
+  });
+
   it("allows members to request cancellation, with ownership checked by the task API", () => {
     expect(evaluatePolicy({
       actorId: "member-1",
