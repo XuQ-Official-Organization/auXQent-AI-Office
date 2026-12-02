@@ -27,7 +27,7 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "project.read", "project.create", "project.update",
     "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update",
-    "approval.read", "approval.decide", "automation.read", "automation.manage",
+    "approval.read", "approval.decide", "approval.request", "automation.read", "automation.manage",
     "analytics.read", "audit.read", "provider.read", "provider.configure", "provider.invoke", "mcp.read",
     "mcp.execute", "automation.enable", "external.send", "production.deploy",
     "secrets.write", "data.export", "data.delete",
@@ -44,11 +44,11 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "organization.read", "member.read", "project.read", "project.create", "project.update",
     "agent.read", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update",
-    "automation.read", "analytics.read",
+    "approval.request", "automation.read", "analytics.read",
   ]),
   member: new Set([
     "organization.read", "project.read", "agent.read", "task.read", "task.create", "task.update",
-    "knowledge.read", "knowledge.create", "knowledge.update",
+    "knowledge.read", "knowledge.create", "knowledge.update", "approval.request",
   ]),
   viewer: new Set([
     "organization.read", "project.read", "agent.read", "task.read", "knowledge.read",
@@ -57,11 +57,11 @@ const permissions: Record<Role, ReadonlySet<string>> = {
   agent: new Set([
     "organization.read", "project.read", "agent.read", "task.read", "task.create", "task.update",
     "knowledge.read", "knowledge.create", "knowledge.update", "provider.invoke",
-    "mcp.execute", "external.send",
+    "mcp.execute", "external.send", "approval.request",
   ]),
 };
 
-const approvalGated = new Set([
+export const approvalGatedActions = new Set([
   "project.archive",
   "knowledge.delete",
   "automation.enable",
@@ -96,7 +96,7 @@ export function evaluatePolicy(context: PolicyContext): PolicyDecision {
     }
   }
 
-  if (approvalGated.has(context.action)) {
+  if (approvalGatedActions.has(context.action)) {
     if (context.approvalVerified !== true || !context.approvalApproverId) {
       return { effect: "require_approval", reason: "This action requires a verified owner approval." };
     }
