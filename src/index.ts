@@ -113,7 +113,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return error("BOOTSTRAP_NOT_CONFIGURED", "The owner email has not been configured.", 503, requestId);
     }
 
-    let identity;
+    let identity: Awaited<ReturnType<typeof verifyAccessIdentity>>;
     try {
       identity = await verifyAccessIdentity(request, env);
     } catch (cause) {
@@ -375,11 +375,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
       const decisionValue = input.decision === "approved" || input.decision === "rejected" ? input.decision : "";
       const reason = typeof input.reason === "string" ? input.reason.trim() : "";
-      if (!decisionValue || reason.length > 500) {
+      if (!decisionValue || !reason || reason.length > 500) {
         return error("INVALID_DECISION", "Choose approved or rejected and provide a reason of at most 500 characters.", 400, requestId);
       }
 
       const approvalId = approvalDecisionMatch[1];
+      if (!approvalId) return error("INVALID_APPROVAL_ID", "The approval request ID is invalid.", 400, requestId);
       const approval = await env.DB.prepare(
         "SELECT id, action_type AS actionType, status FROM approval_requests WHERE id = ? AND organization_id = ?"
       ).bind(approvalId, member.organizationId).first<{ id: string; actionType: string; status: string }>();
