@@ -75,6 +75,18 @@ function renderRecords(items, label) {
     status.className = "record-status";
     status.textContent = item.status || "Registered";
     row.append(main, status);
+    if (activeView === "projects" && item.id && ["owner", "admin", "manager"].includes(currentMember?.role)) {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "record-action";
+      edit.dataset.projectEdit = item.id;
+      edit.dataset.projectRevision = String(item.revision || 1);
+      edit.dataset.projectName = item.name || "";
+      edit.dataset.projectDescription = item.description || "";
+      edit.dataset.projectStatus = item.status || "planning";
+      edit.textContent = "Edit";
+      row.append(edit);
+    }
     if (activeView === "tasks" && item.id &&
         !["succeeded", "failed", "cancelled", "expired"].includes(item.status) &&
         (["owner", "admin", "manager"].includes(currentMember?.role) || item.created_by === currentMember?.id)) {
@@ -180,6 +192,11 @@ document.querySelectorAll(".nav-item").forEach((button) => {
 $("refresh-button").addEventListener("click", refresh);
 $("new-project-button").addEventListener("click", () => {
   $("project-form-error").textContent = "";
+  $("project-form").reset();
+  $("project-id").value = "";
+  $("project-revision").value = "";
+  $("project-dialog-title").textContent = "Create a project";
+  $("submit-project").textContent = "Create project";
   $("project-dialog").showModal();
   $("project-name").focus();
 });
@@ -191,20 +208,25 @@ $("project-form").addEventListener("submit", async (event) => {
   submit.disabled = true;
   $("project-form-error").textContent = "";
   try {
-    const response = await fetch("/api/projects", {
-      method: "POST",
+    const projectId = $("project-id").value;
+    const isEditing = Boolean(projectId);
+    const response = await fetch(isEditing ? `/api/projects/${encodeURIComponent(projectId)}` : "/api/projects", {
+      method: isEditing ? "PATCH" : "POST",
       credentials: "same-origin",
       headers: { "content-type": "application/json", "accept": "application/json" },
       body: JSON.stringify({
         name: $("project-name").value.trim(),
-        description: $("project-description").value.trim()
+        description: $("project-description").value.trim(),
+        ...(isEditing ? { expectedRevision: Number($("project-revision").value) } : {})
       })
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result?.error?.message || "Project could not be created.");
     $("project-dialog").close();
     $("project-form").reset();
-    setNotice("Project created", "The project is saved in planning status.", "success");
+    setNotice(isEditing ? "Project updated" : "Project created", isEditing ? "The project changes were saved." : "The project is saved in planning status.", "success");
+    $("project-id").value = "";
+    $("project-revision").value = "";
     await openView("projects");
   } catch (error) {
     $("project-form-error").textContent = error.message;
@@ -252,6 +274,19 @@ $("knowledge-form").addEventListener("submit", async (event) => {
 });
 $("data-list").addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) return;
+  const projectEditButton = event.target.closest("button[data-project-edit]");
+  if (projectEditButton) {
+    $("project-id").value = projectEditButton.dataset.projectEdit || "";
+    $("project-revision").value = projectEditButton.dataset.projectRevision || "1";
+    $("project-name").value = projectEditButton.dataset.projectName || "";
+    $("project-description").value = projectEditButton.dataset.projectDescription || "";
+    $("project-dialog-title").textContent = "Edit project";
+    $("submit-project").textContent = "Save changes";
+    $("project-form-error").textContent = "";
+    $("project-dialog").showModal();
+    $("project-name").focus();
+    return;
+  }
   const cancelButton = event.target.closest("button[data-task-cancel]");
   if (cancelButton) {
     const taskId = cancelButton.dataset.taskCancel;
