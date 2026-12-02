@@ -150,8 +150,9 @@ async function openView(viewName) {
   $("new-conversation-button").hidden = viewName !== "messenger";
   $("new-project-button").hidden = viewName !== "projects";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
-  $("new-decision-button").hidden = viewName !== "knowledge";
-  $("new-lesson-button").hidden = viewName !== "knowledge";
+  const canCreateKnowledge = ["owner", "admin", "manager", "member", "agent"].includes(currentMember?.role);
+  $("new-decision-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
+  $("new-lesson-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
   $("knowledge-search-form").hidden = viewName !== "knowledge";
   $("new-task-button").hidden = viewName !== "tasks";
 
