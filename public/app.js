@@ -174,8 +174,20 @@ async function openView(viewName) {
     return;
   }
   try {
-    const data = await api(config.endpoint);
-    renderRecords(data.items || [], config.label || "Records");
+    if (viewName === "knowledge") {
+      const [documents, decisions, lessons] = await Promise.all([
+        api("/api/knowledge"), api("/api/decisions"), api("/api/lessons")
+      ]);
+      const records = [
+        ...(documents.items || []),
+        ...(decisions.items || []).map((item) => ({ ...item, category: "Decision" })),
+        ...(lessons.items || []).map((item) => ({ ...item, category: "Lesson" }))
+      ].sort((a, b) => String(b.createdAt || b.created_at || "").localeCompare(String(a.createdAt || a.created_at || "")));
+      renderRecords(records, "Knowledge records");
+    } else {
+      const data = await api(config.endpoint);
+      renderRecords(data.items || [], config.label || "Records");
+    }
   } catch (error) {
     $("record-count").textContent = "Unavailable";
     $("data-list").textContent = error.message;
