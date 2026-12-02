@@ -56,6 +56,7 @@
         <div class="heading-actions">
           <button class="button button-quiet" id="bootstrap-button" hidden>Initialize owner workspace</button>
           <button class="button button-quiet" id="refresh-button">↻ Refresh</button>
+          <button class="button button-quiet" id="new-knowledge-button" hidden>＋ Add knowledge</button>
           <button class="button button-primary" id="new-task-button" disabled title="Task creation will be enabled after the task API is implemented">＋ New task</button>
         </div>
       </section>
@@ -95,6 +96,24 @@
           <div id="data-list" class="record-list"><div class="empty-state"><strong>Choose a workspace section</strong></div></div>
         </article>
       </section>
+
+      <dialog id="knowledge-dialog" class="modal" aria-labelledby="knowledge-dialog-title">
+        <form id="knowledge-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">SHARED BRAIN</p><h2 id="knowledge-dialog-title">Add knowledge</h2></div><button type="button" class="icon-button" id="close-knowledge-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="knowledge-title">Title</label>
+          <input id="knowledge-title" maxlength="200" required placeholder="Document title">
+          <label class="field-label" for="knowledge-content">Content</label>
+          <textarea id="knowledge-content" maxlength="50000" rows="6" required placeholder="Write the knowledge, decision, or lesson to preserve."></textarea>
+          <label class="field-label" for="knowledge-category">Category</label>
+          <input id="knowledge-category" maxlength="80" value="general" required>
+          <label class="field-label" for="knowledge-visibility">Visibility</label>
+          <select id="knowledge-visibility" required><option value="organization">Organization</option><option value="private">Private to me</option></select>
+          <label class="field-label" for="knowledge-source-url">Source URL <span>Optional</span></label>
+          <input id="knowledge-source-url" type="url" maxlength="2048" placeholder="https://…">
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-knowledge-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-knowledge">Save knowledge</button></div>
+          <p id="knowledge-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
 
       <dialog id="task-dialog" class="modal" aria-labelledby="task-dialog-title">
         <form id="task-form" class="modal-card">
