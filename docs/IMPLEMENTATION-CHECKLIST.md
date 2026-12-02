@@ -147,7 +147,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 ## Current verified status
 
 - [x] Repository identity corrected and verified.
-- [x] Cloudflare connection identity verified as auxqent@gmail.com.
+- [x] Cloudflare connection identity verified against the owner-selected account.
 - [x] Read-only Cloudflare resource inventory completed: no Workers, D1 databases, or Queues found in that account at audit time.
 - [ ] Application implementation — NOT STARTED.
 - [ ] Cloudflare resource provisioning — NOT STARTED; requires a separate approved action.
