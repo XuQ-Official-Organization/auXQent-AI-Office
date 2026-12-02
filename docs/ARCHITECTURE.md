@@ -13,7 +13,7 @@ The office provides the human-facing organization, agent rooms, shared knowledge
 
 ## 2. Target deployment shape
 
-The initial target is the existing Cloudflare account explicitly associated with auxqent@gmail.com, using only products and quotas that are available without a paid subscription.
+The initial target is the Cloudflare account explicitly selected by the owner, using only products and quotas that are available without a paid subscription.
 
 Candidate building blocks, subject to account eligibility and current free-tier limits:
 
