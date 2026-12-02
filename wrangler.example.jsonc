@@ -1,0 +1,22 @@
+{
+  // Template only. Do not deploy until an owner-approved D1 database exists
+  // and its real database_id has been inserted into a reviewed wrangler.jsonc.
+  "name": "xuq-nexus",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-02",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xuq-nexus-db",
+      "database_id": "REPLACE_ONLY_AFTER_EXPLICIT_RESOURCE_APPROVAL"
+    }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://REPLACE_WITH_APPROVED_WORKER_ORIGIN"
+  }
+}
