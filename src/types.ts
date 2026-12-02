@@ -1,0 +1,23 @@
+export interface Env {
+  DB: D1Database;
+  ACCESS_TEAM_DOMAIN: string;
+  ACCESS_AUD: string;
+  APP_ORIGIN?: string;
+}
+
+export interface AuthenticatedMember {
+  id: string;
+  email: string;
+  displayName: string | null;
+  organizationId: string;
+  organizationName: string;
+  role: "owner" | "admin" | "manager" | "member" | "viewer";
+}
+
+export interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    requestId: string;
+  };
+}
