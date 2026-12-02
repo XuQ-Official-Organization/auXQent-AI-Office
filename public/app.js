@@ -137,6 +137,7 @@ async function openView(viewName) {
   $("page-subtitle").textContent = config.subtitle;
   $("new-project-button").hidden = viewName !== "projects";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
+  $("knowledge-search-form").hidden = viewName !== "knowledge";
   $("new-task-button").hidden = viewName !== "tasks";
 
   if (viewName === "overview") {
@@ -231,6 +232,22 @@ $("project-form").addEventListener("submit", async (event) => {
     await openView("projects");
   } catch (error) {
     $("project-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("knowledge-search-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const query = $("knowledge-search-query").value.trim();
+  if (query.length < 2) return;
+  const submit = $("knowledge-search-submit");
+  submit.disabled = true;
+  try {
+    const data = await api(`/api/knowledge/search?q=${encodeURIComponent(query)}`);
+    renderRecords(data.items || [], "Search results");
+  } catch (error) {
+    $("record-count").textContent = "Search unavailable";
+    $("data-list").textContent = error.message;
   } finally {
     submit.disabled = false;
   }
