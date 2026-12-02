@@ -28,7 +28,9 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "agent.read", "agent.manage", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update",
     "approval.read", "approval.decide", "automation.read", "automation.manage",
-    "analytics.read", "audit.read", "provider.read", "provider.configure", "mcp.read",
+    "analytics.read", "audit.read", "provider.read", "provider.configure", "provider.invoke", "mcp.read",
+    "mcp.execute", "automation.enable", "external.send", "production.deploy",
+    "secrets.write", "data.export", "data.delete",
   ]),
   admin: new Set([
     "organization.read", "member.read", "member.manage",
@@ -72,6 +74,10 @@ export function evaluatePolicy(context: PolicyContext): PolicyDecision {
     return { effect: "deny", reason: "Missing actor or action." };
   }
 
+  if (context.action === "billing.enable") {
+    return { effect: "deny", reason: "The zero-cost policy prohibits enabling paid billing." };
+  }
+
   if (context.action === "mcp.execute" && context.toolEnabled !== true) {
     return { effect: "deny", reason: "MCP tool execution is disabled by default." };
   }
@@ -94,9 +100,6 @@ export function evaluatePolicy(context: PolicyContext): PolicyDecision {
     }
     if (context.approvalApproverId === context.actorId && context.role !== "owner") {
       return { effect: "deny", reason: "A non-owner actor cannot approve its own request." };
-    }
-    if (context.requesterId && context.approvalApproverId === context.requesterId && context.role !== "owner") {
-      return { effect: "deny", reason: "A non-owner requester cannot approve their own request." };
     }
   }
 
