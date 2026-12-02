@@ -47,7 +47,7 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "approval.request", "automation.read", "analytics.read",
   ]),
   member: new Set([
-    "organization.read", "project.read", "agent.read", "task.read", "task.create", "task.update",
+    "organization.read", "project.read", "agent.read", "task.read", "task.create", "task.update", "task.cancel",
     "knowledge.read", "knowledge.create", "knowledge.update", "approval.request",
   ]),
   viewer: new Set([
