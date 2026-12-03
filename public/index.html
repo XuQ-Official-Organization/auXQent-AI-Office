@@ -71,6 +71,8 @@
           <button class="button button-quiet" id="new-invitation-button" hidden>＋ Invite member</button>
           <button class="button button-quiet" id="accept-invitation-button" hidden>Accept invitation</button>
           <button class="button button-quiet" id="new-incident-button" hidden>＋ Report incident</button>
+          <button class="button button-quiet" id="new-provider-button" hidden>＋ Register provider</button>
+          <button class="button button-quiet" id="new-mcp-server-button" hidden>＋ Register MCP server</button>
           <button class="button button-primary" id="new-task-button" disabled title="Sign in to create a draft task">＋ New task</button>
         </div>
       </section>
@@ -316,6 +318,46 @@
           <label class="field-label" for="incident-details">Details</label><textarea id="incident-details" maxlength="4000" rows="4"></textarea>
           <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-incident">Create incident</button></div>
           <p id="incident-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="provider-dialog" class="modal" aria-labelledby="provider-dialog-title">
+        <form id="provider-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">AI PROVIDERS</p><h2 id="provider-dialog-title">Register provider</h2></div><button type="button" class="icon-button" id="close-provider-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="provider-key">Provider key</label><input id="provider-key" maxlength="64" pattern="[a-z0-9][a-z0-9._-]{1,63}" required placeholder="provider-key">
+          <label class="field-label" for="provider-display-name">Display name</label><input id="provider-display-name" maxlength="120" required>
+          <p class="subtle-label">New providers are always disabled and marked free-tier unverified. No credentials are collected or stored here.</p>
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-provider">Register provider</button></div><p id="provider-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="model-dialog" class="modal" aria-labelledby="model-dialog-title">
+        <form id="model-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">AI PROVIDERS</p><h2 id="model-dialog-title">Register model</h2></div><button type="button" class="icon-button" id="close-model-dialog" aria-label="Close">×</button></div>
+          <input type="hidden" id="model-provider-id">
+          <label class="field-label" for="model-key">Model key</label><input id="model-key" maxlength="160" required>
+          <label class="field-label" for="model-display-name">Display name</label><input id="model-display-name" maxlength="120" required>
+          <label class="field-label" for="model-max-output">Maximum output tokens</label><input id="model-max-output" type="number" min="1" max="8192" value="512" required>
+          <p class="subtle-label">Models are created disabled and free-tier unverified. Enabling/invocation is not available.</p>
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-model">Register model</button></div><p id="model-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="mcp-server-dialog" class="modal" aria-labelledby="mcp-server-dialog-title">
+        <form id="mcp-server-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">MCP REGISTRY</p><h2 id="mcp-server-dialog-title">Register MCP server</h2></div><button type="button" class="icon-button" id="close-mcp-server-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="mcp-server-name">Server name</label><input id="mcp-server-name" maxlength="120" required>
+          <label class="field-label" for="mcp-server-endpoint">HTTPS endpoint</label><input id="mcp-server-endpoint" type="url" maxlength="2048" required placeholder="https://mcp.example.com">
+          <p class="subtle-label">The server is registered disabled. No network connection or tool execution is performed.</p>
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-mcp-server">Register server</button></div><p id="mcp-server-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="mcp-tool-dialog" class="modal" aria-labelledby="mcp-tool-dialog-title">
+        <form id="mcp-tool-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">MCP REGISTRY</p><h2 id="mcp-tool-dialog-title">Register MCP tool</h2></div><button type="button" class="icon-button" id="close-mcp-tool-dialog" aria-label="Close">×</button></div>
+          <input type="hidden" id="mcp-tool-server-id">
+          <label class="field-label" for="mcp-tool-key">Tool key</label><input id="mcp-tool-key" maxlength="120" required>
+          <label class="field-label" for="mcp-tool-display-name">Display name</label><input id="mcp-tool-display-name" maxlength="120" required>
+          <label class="field-label" for="mcp-tool-schema">JSON schema</label><textarea id="mcp-tool-schema" rows="5" maxlength="12000">{}</textarea>
+          <p class="subtle-label">Tools are registered disabled and require approval. No tool invocation is available.</p>
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-mcp-tool">Register tool</button></div><p id="mcp-tool-form-error" class="form-error" role="alert"></p>
         </form>
       </dialog>
 </body>
