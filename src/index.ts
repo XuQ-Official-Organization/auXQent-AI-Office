@@ -1553,6 +1553,67 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ project: { id: projectId, name, description, status: "planning", ownerMemberId: member.id, revision: 1 } }, 201, requestId);
     }
 
+    const taskArtifactsMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/artifacts$/);
+    if (taskArtifactsMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = taskArtifactsMatch[1]!;
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      const result = await env.DB.prepare(`SELECT id, artifact_type AS artifactType, name, text_content AS textContent,
+        content_sha256 AS contentSha256, provenance_json AS provenance, created_by_type AS createdByType,
+        created_by_id AS createdById, created_at AS createdAt FROM task_artifacts
+        WHERE organization_id = ? AND task_id = ? ORDER BY created_at DESC LIMIT 100`).bind(member.organizationId, taskId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (taskArtifactsMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send artifact data as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 65_536) return error("BODY_TOO_LARGE", "The artifact request exceeds the 64 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try { const parsed: unknown = JSON.parse(rawBody); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
+      catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
+      const artifactType = typeof input.artifactType === "string" ? input.artifactType.trim().toLowerCase() : "text";
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const textContent = typeof input.textContent === "string" ? input.textContent : "";
+      const provenance = input.provenance === undefined ? {} : input.provenance;
+      if (!/^[a-z][a-z0-9._-]{0,39}$/.test(artifactType) || !name || name.length > 160 || !textContent || new TextEncoder().encode(textContent).byteLength > 48_000 ||
+          !provenance || typeof provenance !== "object" || Array.isArray(provenance) || JSON.stringify(provenance).length > 4_000) return error("INVALID_ARTIFACT", "Provide a valid artifact type, name, text content (max 48 KB), and small provenance object.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.update" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = taskArtifactsMatch[1]!;
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(textContent));
+      const contentSha256 = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+      const id = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO task_artifacts (id, organization_id, task_id, artifact_type, name, text_content, content_sha256, provenance_json, created_by_type, created_by_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'member', ?)`).bind(id, member.organizationId, taskId, artifactType, name, textContent, contentSha256, JSON.stringify(provenance), member.id),
+        env.DB.prepare(`INSERT INTO task_events (id, organization_id, task_id, actor_type, actor_id, event_type, reason, correlation_id)
+          VALUES (?, ?, ?, 'member', ?, 'artifact.created', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, name, requestId),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'task.artifact.create', 'task_artifact', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ taskId, artifactType, contentSha256 })),
+      ]);
+      return json({ artifact: { id, taskId, artifactType, name, contentSha256, createdById: member.id } }, 201, requestId);
+    }
+
+    const taskEventsMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/events$/);
+    if (taskEventsMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = taskEventsMatch[1]!;
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      const result = await env.DB.prepare(`SELECT id, actor_type AS actorType, actor_id AS actorId, event_type AS eventType,
+        from_status AS fromStatus, to_status AS toStatus, reason, correlation_id AS correlationId, created_at AS createdAt
+        FROM task_events WHERE organization_id = ? AND task_id = ? ORDER BY created_at ASC LIMIT 200`).bind(member.organizationId, taskId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
     const cancelTaskMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/cancel$/);
     if (cancelTaskMatch && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
