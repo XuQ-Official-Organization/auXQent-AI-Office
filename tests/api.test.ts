@@ -412,6 +412,7 @@ describe("HTTP API boundary", () => {
     const database = {
       prepare(sql: string) {
         const query = {
+          sql,
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
           async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
           async all() { return { results: [] }; },
