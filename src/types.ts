@@ -8,6 +8,7 @@ export interface Env {
   TASK_MAINTENANCE_ENABLED?: string;
   AUTOMATION_SCHEDULER_ENABLED?: string;
   AUTOMATION_RUN_RECOVERY_ENABLED?: string;
+  DATA_RETENTION_ENABLED?: string;
 }
 
 export interface AuthenticatedMember {
