@@ -15,7 +15,8 @@ permissions:
 
 concurrency:
   group: verify-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep verification runs queued so rapid documentation/code commits do not cancel checks mid-job.
+  cancel-in-progress: false
 
 jobs:
   typecheck-and-test:
