@@ -645,6 +645,79 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ removed: true, projectId, memberId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/invitations" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const result = await env.DB.prepare(
+        `SELECT id, email, role, status, expires_at AS expiresAt, accepted_at AS acceptedAt, created_at AS createdAt
+           FROM organization_invitations WHERE organization_id = ? ORDER BY created_at DESC LIMIT 100`
+      ).bind(member.organizationId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/invitations" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send invitation data as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 4_096) return error("BODY_TOO_LARGE", "The invitation request exceeds the 4 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+      const role = typeof input.role === "string" ? input.role : "member";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !["admin", "manager", "member", "viewer"].includes(role)) return error("INVALID_INVITATION", "Provide a valid email address and a permitted organization role.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      if (member.role !== "owner" && role === "admin") return error("ROLE_ESCALATION_DENIED", "Only the owner may invite an organization administrator.", 403, requestId);
+      const existing = await env.DB.prepare(
+        `SELECT om.member_id FROM organization_members om JOIN members m ON m.id = om.member_id
+          WHERE om.organization_id = ? AND m.email = ? COLLATE NOCASE AND om.status = 'active'`
+      ).bind(member.organizationId, email).first<{ member_id: string }>();
+      if (existing) return error("ALREADY_A_MEMBER", "This email already belongs to an active organization member.", 409, requestId);
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const token = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const tokenHash = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+      const id = crypto.randomUUID();
+      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO organization_invitations (id, organization_id, email, role, token_hash, invited_by, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(organization_id,email) DO UPDATE SET id=excluded.id, role=excluded.role, token_hash=excluded.token_hash,
+          invited_by=excluded.invited_by, status='pending', expires_at=excluded.expires_at, accepted_at=NULL`)
+          .bind(id, member.organizationId, email, role, tokenHash, member.id, expiresAt),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'organization.invitation.create', 'invitation', ?, 'allowed', ?, ?)`)
+          .bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ email, role, expiresAt })),
+      ]);
+      return json({ invitation: { id, email, role, expiresAt }, token }, 201, requestId);
+    }
+
+    const revokeInvitationMatch = url.pathname.match(/^\/api\/invitations\/([^/]+)$/);
+    if (revokeInvitationMatch && request.method === "DELETE") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const invitationId = revokeInvitationMatch[1]!;
+      const result = await env.DB.prepare(
+        `UPDATE organization_invitations SET status = 'revoked'
+          WHERE id = ? AND organization_id = ? AND status = 'pending'`
+      ).bind(invitationId, member.organizationId).run();
+      if (result.meta.changes !== 1) return error("INVITATION_NOT_FOUND", "The pending invitation was not found.", 404, requestId);
+      await env.DB.prepare(
+        `INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'organization.invitation.revoke', 'invitation', ?, 'allowed', ?, '{}')`
+      ).bind(crypto.randomUUID(), member.organizationId, member.id, invitationId, requestId).run();
+      return json({ revoked: true, invitationId }, 200, requestId);
+    }
+
     if (url.pathname === "/api/automations" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
