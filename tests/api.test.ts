@@ -746,4 +746,67 @@ describe("HTTP API boundary", () => {
     expect(body.error.code).toBe("AUTOMATION_NOT_FOUND");
   });
 
+
+  it("creates a tenant-scoped export request and a pending owner approval without executing it", async () => {
+    const batches: string[][] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first() { return { requestCount: 1 }; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+          sql,
+        };
+        return query;
+      },
+      async batch(statements: Array<{ sql?: string }>) { batches.push(statements.map((statement) => statement.sql || "")); return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/data-exports", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ format: "json", includePrivate: false }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(201);
+    const body = await response.json() as { job: { status: string; executionEnabled: boolean; approvalId: string } };
+    expect(body.job.status).toBe("pending");
+    expect(body.job.executionEnabled).toBe(false);
+    expect(body.job.approvalId).toBeTruthy();
+    expect(batches).toHaveLength(1);
+    expect(batches[0]!.some((sql) => sql.includes("INSERT INTO data_export_jobs"))).toBe(true);
+    expect(batches[0]!.some((sql) => sql.includes("INSERT INTO approval_requests") && sql.includes("'data.export'"))).toBe(true);
+    expect(batches[0]!.some((sql) => sql.includes("INSERT INTO audit_events"))).toBe(true);
+  });
+
+  it("lists export requests only for the authenticated organization", async () => {
+    let capturedSql = "";
+    let capturedValues: unknown[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { capturedSql = sql; capturedValues = values; return query; },
+          async first() { return null; },
+          async all() { return { results: [{ id: "export-1", status: "pending" }] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/data-exports"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(capturedSql).toContain("WHERE organization_id = ?");
+    expect(capturedValues).toEqual(["org-1"]);
+    const body = await response.json() as { items: Array<{ id: string }> };
+    expect(body.items[0]!.id).toBe("export-1");
+  });
+
 });
