@@ -207,6 +207,45 @@ describe("evaluatePolicy", () => {
     expect(evaluatePolicy({ actorId: "admin-1", role: "admin", action: "organization.manage" }).effect).toBe("deny");
   });
 
+  it("does not let owner approval bypass a role that lacks the requested permission", () => {
+    const result = evaluatePolicy({
+      actorId: "viewer-1",
+      role: "viewer",
+      action: "mcp.execute",
+      toolEnabled: true,
+      approvalVerified: true,
+      approvalApproverId: "owner-1",
+      approvalApproverRole: "owner",
+      requesterId: "viewer-1",
+    });
+    expect(result.effect).toBe("deny");
+  });
+
+  it("keeps MCP disabled even when an approval record is supplied", () => {
+    const result = evaluatePolicy({
+      actorId: "agent-1",
+      role: "agent",
+      action: "mcp.execute",
+      toolEnabled: false,
+      approvalVerified: true,
+      approvalApproverId: "owner-1",
+      approvalApproverRole: "owner",
+    });
+    expect(result.effect).toBe("deny");
+  });
+
+  it("does not allow an unverified approver role to authorize external sending", () => {
+    const result = evaluatePolicy({
+      actorId: "agent-1",
+      role: "agent",
+      action: "external.send",
+      approvalVerified: true,
+      approvalApproverId: "admin-1",
+      approvalApproverRole: "admin",
+    });
+    expect(result.effect).toBe("deny");
+  });
+
   it("does not allow agents to manage organization membership", () => {
     expect(evaluatePolicy({
       actorId: "agent-1",
