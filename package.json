@@ -1,0 +1,23 @@
+{
+  "name": "xuq-nexus-ai-office",
+  "version": "0.1.0",
+  "private": true,
+  "description": "XûQ Nexus — the integrated AI Office of aûXQént",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "jose": "^6.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.14",
+    "wrangler": "^4.50.0"
+  }
+}

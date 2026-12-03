@@ -1,0 +1,43 @@
+name: Verify
+
+on:
+  push:
+    branches:
+      - foundation/xuq-nexus-architecture
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  # Keep verification runs queued so rapid documentation/code commits do not cancel checks mid-job.
+  cancel-in-progress: false
+
+jobs:
+  typecheck-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-package-lock --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: JavaScript syntax check
+        run: node --check public/app.js
+      - name: UI integrity check
+        run: node .github/scripts/check-ui-integrity.mjs
+      - name: Validate D1 migration schema with SQLite
+        run: python3 .github/scripts/validate-migration.py
+      - name: Unit tests
+        run: npm test

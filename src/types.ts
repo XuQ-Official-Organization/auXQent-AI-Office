@@ -1,0 +1,30 @@
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  ACCESS_TEAM_DOMAIN: string;
+  ACCESS_AUD: string;
+  OWNER_EMAIL: string;
+  APP_ORIGIN?: string;
+  TASK_EXECUTION_ENABLED?: string;
+  TASK_MAINTENANCE_ENABLED?: string;
+  AUTOMATION_SCHEDULER_ENABLED?: string;
+  AUTOMATION_RUN_RECOVERY_ENABLED?: string;
+  DATA_RETENTION_ENABLED?: string;
+}
+
+export interface AuthenticatedMember {
+  id: string;
+  email: string;
+  displayName: string | null;
+  organizationId: string;
+  organizationName: string;
+  role: "owner" | "admin" | "manager" | "member" | "viewer";
+}
+
+export interface ApiErrorBody {
+  error: {
+    code: string;
+    message: string;
+    requestId: string;
+  };
+}
