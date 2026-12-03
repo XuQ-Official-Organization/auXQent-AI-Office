@@ -85,6 +85,14 @@ function renderRecords(items, label) {
       open.textContent = "Open";
       row.append(open);
     }
+    if (activeView === "projects" && item.id) {
+      const milestones = document.createElement("button");
+      milestones.type = "button";
+      milestones.className = "record-action";
+      milestones.dataset.projectMilestones = item.id;
+      milestones.textContent = "Milestones";
+      row.append(milestones);
+    }
     if (activeView === "projects" && item.id && ["owner", "admin", "manager"].includes(currentMember?.role)) {
       const edit = document.createElement("button");
       edit.type = "button";
@@ -525,6 +533,97 @@ $("knowledge-form").addEventListener("submit", async (event) => {
     submit.disabled = false;
   }
 });
+async function loadProjectMilestones() {
+  const projectId = $("milestones-project-id").value;
+  if (!projectId) return;
+  const list = $("milestones-list");
+  list.textContent = "Loading milestones…";
+  try {
+    const data = await api(`/api/projects/${encodeURIComponent(projectId)}/milestones`);
+    list.replaceChildren();
+    if (!data.items?.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "No milestones have been added to this project.";
+      list.append(empty);
+      return;
+    }
+    for (const milestone of data.items) {
+      const row = document.createElement("article");
+      row.className = "record-row";
+      const detail = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = milestone.title;
+      const description = document.createElement("small");
+      description.textContent = [milestone.description, milestone.dueAt ? `Due ${milestone.dueAt}` : ""].filter(Boolean).join(" · ");
+      detail.append(title, description);
+      const status = document.createElement("select");
+      status.className = "milestone-status";
+      status.setAttribute("aria-label", `Status for ${milestone.title}`);
+      for (const value of ["planned", "in_progress", "blocked", "completed", "cancelled"]) {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = value.replace("_", " ");
+        option.selected = value === milestone.status;
+        status.append(option);
+      }
+      status.dataset.milestoneId = milestone.id;
+      row.append(detail, status);
+      list.append(row);
+    }
+  } catch (error) {
+    list.textContent = error.message;
+  }
+}
+$("close-milestones-dialog").addEventListener("click", () => $("milestones-dialog").close());
+$("milestone-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const projectId = $("milestones-project-id").value;
+  const submit = $("submit-milestone");
+  submit.disabled = true;
+  $("milestone-form-error").textContent = "";
+  try {
+    const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/milestones`, {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        title: $("milestone-title").value.trim(),
+        description: $("milestone-description").value.trim(),
+        dueAt: $("milestone-due-at").value || null
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Milestone could not be created.");
+    $("milestone-form").reset();
+    setNotice("Milestone added", "The project milestone was saved.", "success");
+    await loadProjectMilestones();
+  } catch (error) {
+    $("milestone-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("milestones-list").addEventListener("change", async (event) => {
+  if (!(event.target instanceof HTMLSelectElement) || !event.target.dataset.milestoneId) return;
+  const select = event.target;
+  select.disabled = true;
+  try {
+    const response = await fetch(`/api/projects/${encodeURIComponent($("milestones-project-id").value)}/milestones/${encodeURIComponent(select.dataset.milestoneId)}`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ status: select.value })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Milestone status could not be updated.");
+    setNotice("Milestone updated", "The milestone status was saved.", "success");
+  } catch (error) {
+    setNotice("Milestone update failed", error.message, "error");
+    await loadProjectMilestones();
+  } finally {
+    select.disabled = false;
+  }
+});
+
 $("data-list").addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) return;
   const conversationButton = event.target.closest("button[data-conversation-open]");
@@ -536,6 +635,15 @@ $("data-list").addEventListener("click", async (event) => {
     $("conversation-dialog").showModal();
     try { await loadConversationMessages(); }
     catch (error) { $("conversation-messages").textContent = error.message; }
+    return;
+  }
+  const milestoneButton = event.target.closest("button[data-project-milestones]");
+  if (milestoneButton) {
+    $("milestones-project-id").value = milestoneButton.dataset.projectMilestones || "";
+    $("milestone-form").reset();
+    $("milestone-form-error").textContent = "";
+    $("milestones-dialog").showModal();
+    await loadProjectMilestones();
     return;
   }
   const projectEditButton = event.target.closest("button[data-project-edit]");
