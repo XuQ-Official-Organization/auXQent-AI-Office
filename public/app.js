@@ -10,6 +10,7 @@ const sectionConfig = {
   analytics: { title: "Analytics", subtitle: "Operational performance, usage, and reliability.", endpoint: "/api/analytics/overview", label: "Metrics" },
   monitoring: { title: "Monitoring", subtitle: "Database reachability, failed tasks, expired leases, and incidents.", endpoint: "/api/monitoring", label: "Health checks" },
   security: { title: "Security & Audit", subtitle: "Organization-scoped audit events and security evidence.", endpoint: "/api/audit", label: "Audit events" },
+  incidents: { title: "Incidents", subtitle: "Track, acknowledge, and resolve workspace incidents.", endpoint: "/api/incidents", label: "Incidents" },
   administration: { title: "Administration", subtitle: "Organization access and member invitations.", endpoint: "/api/invitations", label: "Invitations" }
 };
 
@@ -74,6 +75,7 @@ function renderRecords(items, label) {
       : item.decision || item.lesson || item.description || item.purpose || item.category || item.createdAt || item.created_at || "";
     if (item.rationale) meta.textContent += ` · Rationale: ${item.rationale}`;
     if (activeView === "security") meta.textContent = [item.outcome, item.actorType, item.actorId, item.createdAt].filter(Boolean).join(" · ");
+    if (activeView === "incidents") meta.textContent = [item.severity, item.source, item.createdAt].filter(Boolean).join(" · ");
     if (item.metric) meta.textContent = [item.status ? `Status: ${item.status}` : "", item.total !== undefined ? `Total: ${item.total}` : "", item.active !== undefined ? `Active: ${item.active}` : "", item.open !== undefined ? `Open: ${item.open}` : "", item.failed !== undefined ? `Failed: ${item.failed}` : "", item.pending !== undefined ? `Pending: ${item.pending}` : "", item.count !== null && item.count !== undefined ? `Count: ${item.count}` : ""].filter(Boolean).join(" · ");
     if (activeView === "administration" && item.role) meta.textContent = `Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
     main.append(title, meta);
@@ -81,6 +83,20 @@ function renderRecords(items, label) {
     status.className = "record-status";
     status.textContent = item.status || "Registered";
     row.append(main, status);
+    if (activeView === "incidents" && item.id && item.status !== "resolved" && ["owner", "admin"].includes(currentMember?.role)) {
+      const actions = document.createElement("div");
+      actions.className = "record-actions";
+      for (const status of ["acknowledged", "resolved"]) {
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = `record-action ${status === "resolved" ? "approve" : ""}`;
+        action.dataset.incidentStatus = status;
+        action.dataset.incidentId = item.id;
+        action.textContent = status === "acknowledged" ? "Acknowledge" : "Resolve";
+        actions.append(action);
+      }
+      row.append(actions);
+    }
     if (activeView === "administration" && item.id && item.status === "pending" && ["owner", "admin"].includes(currentMember?.role)) {
       const revoke = document.createElement("button");
       revoke.type = "button";
@@ -179,6 +195,7 @@ async function openView(viewName) {
   $("new-conversation-button").hidden = viewName !== "messenger";
   $("new-project-button").hidden = viewName !== "projects";
   $("new-invitation-button").hidden = viewName !== "administration" || !["owner", "admin"].includes(currentMember?.role);
+  $("new-incident-button").hidden = viewName !== "incidents" || !["owner", "admin"].includes(currentMember?.role);
   $("new-knowledge-button").hidden = viewName !== "knowledge";
   const canCreateKnowledge = ["owner", "admin", "manager", "member", "agent"].includes(currentMember?.role);
   $("new-decision-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
@@ -404,6 +421,40 @@ $("conversation-message-form").addEventListener("submit", async (event) => {
     await loadConversationMessages();
   } catch (error) {
     $("conversation-message-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("new-incident-button").addEventListener("click", () => {
+  $("incident-form").reset();
+  $("incident-form-error").textContent = "";
+  $("incident-source").value = "manual";
+  $("incident-dialog").showModal();
+});
+$("close-incident-dialog").addEventListener("click", () => $("incident-dialog").close());
+$("incident-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-incident");
+  submit.disabled = true;
+  $("incident-form-error").textContent = "";
+  try {
+    const response = await fetch("/api/incidents", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        title: $("incident-title").value.trim(),
+        severity: $("incident-severity").value,
+        source: $("incident-source").value.trim(),
+        details: $("incident-details").value.trim()
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Incident could not be created.");
+    $("incident-dialog").close();
+    setNotice("Incident recorded", "The incident is now tracked in the workspace.", "success");
+    await openView("incidents");
+  } catch (error) {
+    $("incident-form-error").textContent = error.message;
   } finally {
     submit.disabled = false;
   }
@@ -729,6 +780,27 @@ $("data-list").addEventListener("click", async (event) => {
     $("conversation-dialog").showModal();
     try { await loadConversationMessages(); }
     catch (error) { $("conversation-messages").textContent = error.message; }
+    return;
+  }
+  const incidentAction = event.target.closest("button[data-incident-status]");
+  if (incidentAction) {
+    const id = incidentAction.dataset.incidentId;
+    const status = incidentAction.dataset.incidentStatus;
+    incidentAction.disabled = true;
+    try {
+      const response = await fetch(`/api/incidents/${encodeURIComponent(id) }`, {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "content-type": "application/json", "accept": "application/json" },
+        body: JSON.stringify({ status })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Incident status could not be updated.");
+      setNotice("Incident updated", `Incident status: ${status}.`, "success");
+      await openView("incidents");
+    } catch (error) {
+      setNotice("Incident update failed", error.message, "error");
+      incidentAction.disabled = false;
+    }
     return;
   }
   const agentInstructionsButton = event.target.closest("button[data-agent-instructions]");
