@@ -57,7 +57,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Department and room navigation
 - [ ] Agent work status and activity
 - [ ] Task board and task detail
-- [ ] Messenger and task-linked conversations — IN PROGRESS; conversation participant APIs, roster UI, membership-scoped visibility, message notifications, and read-state tracking; task linking and full notification delivery remain.
+- [ ] Messenger and task-linked conversations — IN PROGRESS; conversation participant APIs, roster UI, membership-scoped visibility, message notifications, and read-state tracking. Participant list reads now enforce project visibility; add/remove operations require organization owner/admin or conversation creator and validate project scope; task linking and full notification delivery remain.
 - [ ] Notifications and unread state — IN PROGRESS; member-scoped list/unread-count/read APIs, automatic unread-count navigation badge, notification event generation for key flows, and tenant-isolation/read-state API tests exist; notification inbox pagination, delivery channels, and browser E2E remain.
 - [ ] Mobile responsive layout
 - [ ] Accessibility and keyboard support
@@ -161,7 +161,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Agent instruction revision APIs/UI and capability grant/revoke APIs/UI. Capability grants are metadata-only; there is no authenticated agent runtime enforcing them yet.
 - [x] Research record create/list with private, project, and organization visibility rules.
 - [x] Task artifact create/list with SHA-256 content hash, provenance metadata, task event history, draft-only assignment, and dependency create/remove APIs with cycle checks.
-- [x] Conversation participant management, membership-aware message access, and notification creation/read APIs.
+- [x] Conversation participant management, membership-aware message access, and notification creation/read APIs. Participant-management authorization regression tests and project-scope checks passed CI run #504 for commit `4a4ab21d`.
 - [x] Analytics, database/task monitoring, incident lifecycle, audit explorer, and AI Offices directory APIs with initial views.
 - [x] Owner-only provider/model and MCP server/tool registration surfaces; provider/model records are disabled and free-tier unverified; MCP servers/tools remain disabled and are never executed.
 - [x] Manual UI integrity check on the current branch: 262 unique HTML IDs, 229 unique JavaScript ID references, zero missing references.
