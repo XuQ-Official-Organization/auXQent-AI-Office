@@ -79,8 +79,9 @@ export async function claimNextTask(
         AND status = 'queued'
       RETURNING id, organization_id AS organizationId, title, description,
                 priority, attempt_count AS attemptCount,
-                max_attempts AS maxAttempts, lease_expires_at AS leaseExpiresAt`)
-      .bind(workerId, leaseExpiresAt, now, now, organizationId, now, organizationId),
+                max_attempts AS maxAttempts, lease_expires_at AS leaseExpiresAt,
+                lease_owner AS leaseToken`)
+      .bind(leaseToken, leaseExpiresAt, now, now, organizationId, now, organizationId),
     db.prepare(`INSERT INTO task_attempts
       (id, organization_id, task_id, attempt_number, worker_id, status, started_at, heartbeat_at)
       SELECT ?, organization_id, id, attempt_count, ?, 'leased', ?, ?
