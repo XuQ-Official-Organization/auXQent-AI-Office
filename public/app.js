@@ -431,6 +431,26 @@ $("automation-form").addEventListener("submit", async (event) => {
   }
 });
 let activeConversationId = null;
+async function loadConversationParticipants() {
+  if (!activeConversationId) return;
+  const data = await api(`/api/conversations/${encodeURIComponent(activeConversationId)}/participants`);
+  const list = $("conversation-participants");
+  list.replaceChildren();
+  $("conversation-participant-form").hidden = !["owner", "admin"].includes(currentMember?.role);
+  if (!data.items?.length) { list.textContent = "No participants recorded."; return; }
+  for (const participant of data.items) {
+    const row = document.createElement("div"); row.className = "record-row";
+    const detail = document.createElement("div"); const name = document.createElement("strong");
+    name.textContent = participant.displayName || participant.email;
+    const meta = document.createElement("small"); meta.textContent = `${participant.email} · ${participant.lastReadAt ? "Read" : "Not yet read"}`;
+    detail.append(name, meta); row.append(detail);
+    if (["owner", "admin"].includes(currentMember?.role)) {
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "record-action reject";
+      remove.dataset.participantRemove = participant.memberId; remove.textContent = "Remove"; row.append(remove);
+    }
+    list.append(row);
+  }
+}
 async function loadConversationMessages() {
   if (!activeConversationId) return;
   const data = await api(`/api/conversations/${encodeURIComponent(activeConversationId)}/messages?limit=100`);
@@ -487,6 +507,21 @@ $("conversation-create-form").addEventListener("submit", async (event) => {
   }
 });
 $("close-conversation").addEventListener("click", () => $("conversation-dialog").close());
+$("conversation-participant-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("add-conversation-participant"); submit.disabled = true; $("conversation-participant-error").textContent = "";
+  try {
+    const response = await fetch(`/api/conversations/${encodeURIComponent(activeConversationId)}/participants`, {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ memberId: $("conversation-participant-id").value.trim() })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Participant could not be added.");
+    $("conversation-participant-id").value = "";
+    await loadConversationParticipants();
+  } catch (error) { $("conversation-participant-error").textContent = error.message; }
+  finally { submit.disabled = false; }
+});
 $("conversation-message-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!activeConversationId) return;
@@ -954,8 +989,22 @@ $("data-list").addEventListener("click", async (event) => {
     $("conversation-message-error").textContent = "";
     $("conversation-messages").textContent = "Loading messages…";
     $("conversation-dialog").showModal();
-    try { await loadConversationMessages(); }
-    catch (error) { $("conversation-messages").textContent = error.message; }
+    try { await Promise.all([loadConversationMessages(), loadConversationParticipants()]); }
+    catch (error) { $("conversation-messages").textContent = error.message; $("conversation-participants").textContent = error.message; }
+    return;
+  }
+  const removeParticipant = event.target.closest("button[data-participant-remove]");
+  if (removeParticipant) {
+    const memberId = removeParticipant.dataset.participantRemove;
+    removeParticipant.disabled = true;
+    try {
+      const response = await fetch(`/api/conversations/${encodeURIComponent(activeConversationId)}/participants/${encodeURIComponent(memberId)}`, {
+        method: "DELETE", credentials: "same-origin", headers: { "accept": "application/json" }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Participant could not be removed.");
+      await loadConversationParticipants();
+    } catch (error) { setNotice("Participant removal failed", error.message, "error"); removeParticipant.disabled = false; }
     return;
   }
   const taskDetailButton = event.target.closest("button[data-task-detail]");
