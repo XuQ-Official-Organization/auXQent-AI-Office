@@ -117,7 +117,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Secure authentication/session lifecycle
 - [ ] Server-side RBAC on every route
 - [ ] Tenant isolation tests — NOT VERIFIED; tenant predicates exist in routes but cross-tenant request tests are not yet implemented.
-- [ ] CSRF and rate limiting
+- [ ] CSRF and rate limiting — IN PROGRESS; centralized same-origin Origin validation now runs before authentication for every POST/PUT/PATCH/DELETE API request, including future routes; global mutation-origin regression test passed CI run #512. Rate limiting remains unimplemented.
 - [ ] Input validation and output encoding
 - [ ] Security headers and CSP — IN PROGRESS; baseline CSP, frame, MIME-sniffing, referrer, permissions, cross-origin, and HSTS headers are applied to Worker responses and asserted in API boundary tests; CSP tuning and browser verification remain.
 - [ ] Secret handling and redaction
@@ -162,6 +162,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Research record create/list with private, project, and organization visibility rules.
 - [x] Task artifact create/list with SHA-256 content hash, provenance metadata, task event history, draft-only assignment, and dependency create/remove APIs with cycle checks.
 - [x] Conversation participant management, membership-aware message access, and notification creation/read APIs. Participant-management authorization regression tests and project-scope checks passed CI run #504 for commit `4a4ab21d`.
+- [x] Centralized CSRF Origin gate for all state-changing API methods (POST/PUT/PATCH/DELETE), with a regression test covering an otherwise-unimplemented route; CI run #512 passed for `1c1f970b`.
 - [x] Analytics, database/task monitoring, incident lifecycle, audit explorer, and AI Offices directory APIs with initial views.
 - [x] Owner-only provider/model and MCP server/tool registration surfaces; provider/model records are disabled and free-tier unverified; MCP servers/tools remain disabled and are never executed.
 - [x] Manual UI integrity check on the current branch: 262 unique HTML IDs, 229 unique JavaScript ID references, zero missing references.
