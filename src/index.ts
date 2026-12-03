@@ -3,6 +3,7 @@ import type { Env, ApiErrorBody, AuthenticatedMember } from "./types";
 import { evaluatePolicy, approvalGatedActions } from "./policy";
 import { validateAutomationTrigger } from "./orchestration";
 import { consumeMemberWriteLimit } from "./rate-limit";
+import { recoverExpiredTaskLeases, promoteDueRetries, type TaskQueueDatabase } from "./task-queue";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -2690,5 +2691,32 @@ export default {
       }));
       return cors(request, error("INTERNAL_ERROR", "The request could not be completed.", 500, requestId), env);
     }
+  },,
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (env.TASK_MAINTENANCE_ENABLED !== "true") return;
+    ctx.waitUntil((async () => {
+      const organizations = await env.DB.prepare(
+        "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 50"
+      ).all<{ id: string }>();
+      const db = env.DB as unknown as TaskQueueDatabase;
+      let recovered = 0;
+      let promoted = 0;
+      let failures = 0;
+      for (const organization of organizations.results || []) {
+        try {
+          recovered += await recoverExpiredTaskLeases(db, organization.id);
+          promoted += await promoteDueRetries(db, organization.id);
+        } catch {
+          failures += 1;
+        }
+      }
+      console.log(JSON.stringify({
+        event: "task_queue_maintenance",
+        organizationsChecked: organizations.results?.length || 0,
+        leasesRecovered: recovered,
+        retriesPromoted: promoted,
+        organizationFailures: failures,
+      }));
+    })());
   },
 };
