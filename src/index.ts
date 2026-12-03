@@ -130,7 +130,7 @@ async function listForOrganization(
   return result.results;
 }
 
-async function projectAccessAllowed(env: Env, organizationId: string, projectId: string, member: AuthenticatedMember): Promise<boolean> {
+async function projectAccessAllowed(env: Env, organizationId: string, projectId: string, member: AuthenticatedMember, access: "read" | "write" = "read"): Promise<boolean> {
   if (member.role === "owner" || member.role === "admin") return true;
   const result = await env.DB.prepare(`SELECT CASE
       WHEN p.owner_member_id = ? THEN 1
@@ -141,10 +141,11 @@ async function projectAccessAllowed(env: Env, organizationId: string, projectId:
       WHEN EXISTS (
         SELECT 1 FROM project_members pm
         WHERE pm.organization_id = p.organization_id AND pm.project_id = p.id AND pm.member_id = ?
+          AND (? = 'read' OR pm.role IN ('lead','contributor'))
       ) THEN 1
       ELSE 0 END AS allowed
     FROM projects p WHERE p.id = ? AND p.organization_id = ?`)
-    .bind(member.id, member.id, projectId, organizationId)
+    .bind(member.id, member.id, access, projectId, organizationId)
     .first<{ allowed: number }>();
   return result?.allowed === 1;
 }
@@ -663,7 +664,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
       const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
       if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
-      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       const id = crypto.randomUUID();
       await env.DB.batch([
         env.DB.prepare("INSERT INTO project_milestones (id, organization_id, project_id, title, description, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, member.organizationId, projectId, title, description, dueAt, member.id),
@@ -693,7 +694,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const milestoneId = milestoneUpdateMatch[2]!;
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.update" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
-      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       const result = await env.DB.batch([
         env.DB.prepare(`UPDATE project_milestones SET status = ?,
           completed_at = CASE WHEN ? = 'completed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
@@ -1680,7 +1681,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         "SELECT id, name, description, status, revision FROM projects WHERE id = ? AND organization_id = ?"
       ).bind(projectId, member.organizationId).first<{ id: string; name: string; description: string | null; status: string; revision: number }>();
       if (!existing) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
-      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       if (existing.revision !== expectedRevision) {
         return error("PROJECT_VERSION_CONFLICT", "The project changed since you opened it. Reload before editing.", 409, requestId);
       }
