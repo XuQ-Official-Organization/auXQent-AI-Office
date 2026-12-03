@@ -1559,6 +1559,56 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ task: { id: taskId, status: "cancelled" } }, 200, requestId);
     }
 
+    if (url.pathname === "/api/research" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const result = await env.DB.prepare(`SELECT r.id, r.project_id AS projectId, r.title, r.summary, r.source_url AS sourceUrl,
+        r.source_label AS sourceLabel, r.researched_at AS researchedAt, r.visibility, r.created_by AS createdBy, r.created_at AS createdAt
+        FROM research_records r WHERE r.organization_id = ? AND (
+          r.visibility = 'organization' OR (r.visibility = 'private' AND r.created_by = ?) OR
+          (r.visibility = 'project' AND EXISTS (SELECT 1 FROM projects p WHERE p.id = r.project_id AND p.organization_id = r.organization_id
+            AND (p.owner_member_id = ? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.organization_id = p.organization_id AND pm.member_id = ?)))
+        ) ORDER BY r.researched_at DESC LIMIT 100`).bind(member.organizationId, member.id, member.id, member.id).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/research" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send research metadata as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) return error("BODY_TOO_LARGE", "The research record exceeds the 16 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try { const parsed: unknown = JSON.parse(rawBody); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
+      catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const summary = typeof input.summary === "string" ? input.summary.trim() : "";
+      const sourceUrl = input.sourceUrl === null || input.sourceUrl === undefined || input.sourceUrl === "" ? null : (typeof input.sourceUrl === "string" ? input.sourceUrl.trim() : "");
+      const sourceLabel = typeof input.sourceLabel === "string" ? input.sourceLabel.trim() : "";
+      const visibility = typeof input.visibility === "string" ? input.visibility : "organization";
+      const projectId = typeof input.projectId === "string" && input.projectId ? input.projectId : null;
+      if (!title || title.length > 200 || !summary || summary.length > 12_000 || sourceLabel.length > 200 || !["private", "project", "organization"].includes(visibility) || sourceUrl === "") return error("INVALID_RESEARCH", "Provide a title, summary, valid visibility, and optional source metadata.", 400, requestId);
+      if (sourceUrl) { try { const parsed = new URL(sourceUrl); if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error("invalid"); } catch { return error("INVALID_SOURCE_URL", "sourceUrl must be an HTTP or HTTPS URL without embedded credentials.", 400, requestId); } }
+      if ((visibility === "project") !== Boolean(projectId)) return error("PROJECT_VISIBILITY_REQUIRED", "Project visibility requires a projectId; other visibility levels must not include one.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.create" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      if (projectId) {
+        const project = await env.DB.prepare(`SELECT p.id FROM projects p WHERE p.id = ? AND p.organization_id = ?
+          AND (p.owner_member_id = ? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.organization_id = p.organization_id AND pm.member_id = ?))`)
+          .bind(projectId, member.organizationId, member.id, member.id).first<{ id: string }>();
+        if (!project) return error("PROJECT_ACCESS_DENIED", "The project was not found or you are not assigned to it.", 404, requestId);
+      }
+      const id = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO research_records (id, organization_id, project_id, title, summary, source_url, source_label, visibility, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .bind(id, member.organizationId, projectId, title, summary, sourceUrl, sourceLabel || null, visibility, member.id),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'knowledge.research.create', 'research_record', ?, 'allowed', ?, ?)`)
+          .bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ projectId, visibility, sourceUrl })),
+      ]);
+      return json({ research: { id, projectId, title, summary, sourceUrl, sourceLabel: sourceLabel || null, visibility, createdBy: member.id } }, 201, requestId);
+    }
+
     if (url.pathname === "/api/knowledge" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
