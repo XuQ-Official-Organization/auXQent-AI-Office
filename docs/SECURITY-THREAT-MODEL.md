@@ -51,7 +51,7 @@ This document records the trust boundaries and minimum controls required before 
 - Approval records must not be treated as execution authorization unless the specific action rechecks the approver, requester, target, expiry, and current policy at execution time.
 - Agent capabilities are not authorization until the runtime enforces them on every tool/action.
 - Never log Access assertions, invitation tokens, API keys, provider credentials, or full private knowledge content.
-- Never run migrations, staging writes, production writes, merges, or deployments without the required explicit owner approval.
+- Never run production migrations or writes, merges, or deployments without the required explicit owner approval. No staging environment is used.
 
 ## Required pre-release evidence
 
