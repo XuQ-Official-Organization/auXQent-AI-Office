@@ -75,6 +75,19 @@ describe("HTTP API boundary", () => {
     expect(body.items[0]).toEqual({ recordType: "notifications", retentionDays: 30 });
   });
 
+  it("denies administrators access to owner-only retention settings", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "admin" });
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/retention-policies"),
+      env,
+      context,
+    );
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("POLICY_DENIED");
+  });
+
   it("allows the owner to upsert an allowlisted retention policy with an audit record", async () => {
     const statements: string[] = [];
     const batches: string[][] = [];
