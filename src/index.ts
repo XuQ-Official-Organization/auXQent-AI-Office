@@ -706,6 +706,47 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ removed: true, projectId, memberId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/members" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const result = await env.DB.prepare(
+        `SELECT m.id, m.email, m.display_name AS displayName, om.role, om.status,
+          om.created_at AS joinedAt FROM organization_members om JOIN members m ON m.id = om.member_id
+          WHERE om.organization_id = ? ORDER BY CASE om.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'manager' THEN 2 WHEN 'member' THEN 3 ELSE 4 END, m.email`
+      ).bind(member.organizationId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    const memberUpdateMatch = url.pathname.match(/^\/api\/members\/([^/]+)$/);
+    if (memberUpdateMatch && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send member changes as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try { const parsed: unknown = await request.json(); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
+      catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
+      const role = typeof input.role === "string" ? input.role : "";
+      const status = typeof input.status === "string" ? input.status : "";
+      if ((!role && !status) || (role && !["admin", "manager", "member", "viewer"].includes(role)) || (status && !["active", "suspended"].includes(status))) return error("INVALID_MEMBER_UPDATE", "Provide a supported non-owner role and/or active or suspended status.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const targetId = memberUpdateMatch[1]!;
+      if (targetId === member.id && status === "suspended") return error("SELF_SUSPENSION_DENIED", "You cannot suspend your own active membership.", 403, requestId);
+      const target = await env.DB.prepare("SELECT role, status FROM organization_members WHERE organization_id = ? AND member_id = ?")
+        .bind(member.organizationId, targetId).first<{ role: string; status: string }>();
+      if (!target) return error("MEMBER_NOT_FOUND", "The organization member was not found.", 404, requestId);
+      if (target.role === "owner") return error("OWNER_PROTECTED", "The owner role cannot be changed through member administration.", 403, requestId);
+      if (member.role !== "owner" && (target.role === "admin" || role === "admin")) return error("OWNER_REQUIRED", "Only the owner may manage administrator memberships.", 403, requestId);
+      const nextRole = role || target.role;
+      const nextStatus = status || target.status;
+      await env.DB.batch([
+        env.DB.prepare("UPDATE organization_members SET role = ?, status = ? WHERE organization_id = ? AND member_id = ? AND role <> 'owner'").bind(nextRole, nextStatus, member.organizationId, targetId),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'organization.member.update', 'member', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, targetId, requestId, JSON.stringify({ role: nextRole, status: nextStatus })),
+      ]);
+      return json({ member: { id: targetId, role: nextRole, status: nextStatus } }, 200, requestId);
+    }
+
     if (url.pathname === "/api/invitations" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
