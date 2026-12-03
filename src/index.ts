@@ -779,6 +779,24 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ revoked: true, invitationId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/audit" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "audit.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const limitValue = Number(url.searchParams.get("limit") || 50);
+      const limit = Number.isFinite(limitValue) ? Math.min(Math.max(Math.floor(limitValue), 1), 100) : 50;
+      const action = (url.searchParams.get("action") || "").trim().slice(0, 120);
+      const result = action
+        ? await env.DB.prepare(`SELECT id, actor_type AS actorType, actor_id AS actorId, action, target_type AS targetType,
+            target_id AS targetId, outcome, reason, correlation_id AS correlationId, metadata_json AS metadata,
+            created_at AS createdAt FROM audit_events WHERE organization_id = ? AND action LIKE ? ESCAPE '\\'
+            ORDER BY created_at DESC LIMIT ?`).bind(member.organizationId, `%${action.replace(/[\\%_]/g, (value) => "\\" + value)}%`, limit).all()
+        : await env.DB.prepare(`SELECT id, actor_type AS actorType, actor_id AS actorId, action, target_type AS targetType,
+            target_id AS targetId, outcome, reason, correlation_id AS correlationId, metadata_json AS metadata,
+            created_at AS createdAt FROM audit_events WHERE organization_id = ? ORDER BY created_at DESC LIMIT ?`)
+            .bind(member.organizationId, limit).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
     if (url.pathname === "/api/analytics/overview" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "analytics.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
