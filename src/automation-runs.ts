@@ -86,10 +86,12 @@ export async function claimNextAutomationRun(
       .bind(auditId, workerId, JSON.stringify({ leaseExpiresAt, executionEnabled: false }), organizationId, leaseToken),
   ]);
 
+  const claimed = results[0]?.results?.[0] as AutomationRunRow | undefined;
+  if (!claimed) return null;
   if (results[1]?.meta?.changes !== 1 || results[2]?.meta?.changes !== 1) {
     throw new Error("Automation run claim transaction was incomplete.");
   }
-  return (results[0]?.results?.[0] as AutomationRunRow | undefined) ?? null;
+  return claimed;
 }
 
 /** Extend a run lease only while the same token owns a live run. */
