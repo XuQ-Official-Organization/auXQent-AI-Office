@@ -98,7 +98,7 @@ function renderCentralPlanTasks() {
     const title = document.createElement("strong");
     title.textContent = task.title;
     const meta = document.createElement("small");
-    meta.textContent = `${task.id} · Priority ${task.priority}${task.assignedAgentId ? " · Assigned" : " · Unassigned"}`;
+    meta.textContent = `${task.id} · Priority ${task.priority}${task.assignedAgentId ? " · Assigned" : " · Unassigned"} · ${task.action?.actionType === "artifact.create_text" ? "Typed action: create text artifact" : "Manual task"}`;
     const description = document.createElement("p");
     description.textContent = task.description || "No additional description.";
     const remove = document.createElement("button");
