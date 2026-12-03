@@ -247,6 +247,40 @@ describe("HTTP API boundary", () => {
     expect(statements.some((sql) => sql.includes("pm.role IN ('lead','contributor')"))).toBe(true);
   });
 
+  it("denies project task creation for members without contributor access", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("SELECT CASE")) return { allowed: 0 };
+            return { id: "project-1" };
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/tasks", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ title: "Restricted task", projectId: "project-1" }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("PROJECT_ACCESS_DENIED");
+    expect(statements.some((sql) => sql.includes("project_members"))).toBe(true);
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
