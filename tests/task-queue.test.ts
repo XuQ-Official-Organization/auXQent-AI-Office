@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { claimNextTask, completeClaimedTask, heartbeatTaskLease, startClaimedTask, type TaskQueueDatabase } from "../src/task-queue";
+import { claimNextTask, completeClaimedTask, failClaimedTask, heartbeatTaskLease, promoteDueRetries, recoverExpiredTaskLeases, startClaimedTask, type TaskQueueDatabase } from "../src/task-queue";
 
 describe("atomic D1 task claiming", () => {
   it("leases only dependency-ready queued work and records attempt plus event in one batch", async () => {
@@ -89,6 +89,49 @@ describe("atomic D1 task claiming", () => {
     expect(statements[1]).toContain("UPDATE task_attempts");
     expect(statements[2]).toContain("lease_expires_at > ?");
     expect(statements[2]).toContain("lease_owner = NULL");
+  });
+
+  it("records task failure and chooses retry_wait or terminal failed from attempt budget", async () => {
+    const statements: string[] = [];
+    const db: TaskQueueDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { results: [{ status: "retry_wait" }] }]),
+    };
+    await expect(failClaimedTask(
+      db, "org-1", "lease-token-1", "PROVIDER_TIMEOUT", "Provider timed out",
+      "2026-12-03T10:00:00.000Z", 30,
+    )).resolves.toBe("retry_wait");
+    expect(statements[0]).toContain("task.failed_attempt");
+    expect(statements[1]).toContain("error_code = ?");
+    expect(statements[2]).toContain("attempt_count < max_attempts");
+    expect(statements[2]).toContain("lease_owner = NULL");
+  });
+
+  it("promotes only due retries with bounded batch size", async () => {
+    const statements: string[] = [];
+    const db: TaskQueueDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: vi.fn(async () => [{ meta: { changes: 2 } }, { meta: { changes: 2 } }]),
+    };
+    await expect(promoteDueRetries(db, "org-1", "2026-12-03T10:00:00.000Z", 10)).resolves.toBe(2);
+    expect(statements[0]).toContain("task.retry_ready");
+    expect(statements[1]).toContain("status = 'retry_wait'");
+    await expect(promoteDueRetries(db, "org-1", "2026-12-03T10:00:00.000Z", 101)).rejects.toThrow("Retry promotion");
+  });
+
+  it("abandons expired attempts and moves tasks into retry_wait or failed", async () => {
+    const statements: string[] = [];
+    const db: TaskQueueDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { results: [{ id: "task-1" }] }]),
+    };
+    await expect(recoverExpiredTaskLeases(
+      db, "org-1", "2026-12-03T10:00:00.000Z", 45, 20,
+    )).resolves.toBe(1);
+    expect(statements[0]).toContain("task.lease_expired");
+    expect(statements[1]).toContain("status = 'abandoned'");
+    expect(statements[2]).toContain("lease_expires_at <= ?");
+    expect(statements[2]).toContain("attempt_count < max_attempts");
   });
 
 });
