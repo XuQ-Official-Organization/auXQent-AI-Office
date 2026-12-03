@@ -779,6 +779,71 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ revoked: true, invitationId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/providers" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send provider metadata as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = await request.json();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const providerKey = typeof input.providerKey === "string" ? input.providerKey.trim().toLowerCase() : "";
+      const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
+      if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(providerKey) || !displayName || displayName.length > 120) return error("INVALID_PROVIDER", "Provide a provider key (2–64 lowercase letters, digits, dot, underscore, or hyphen) and display name.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "provider.configure" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const id = crypto.randomUUID();
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO ai_providers (id, organization_id, provider_key, display_name, enabled, free_eligible) VALUES (?, ?, ?, ?, 0, 0)").bind(id, member.organizationId, providerKey, displayName),
+          env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+            VALUES (?, ?, 'member', ?, 'provider.register', 'ai_provider', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ providerKey, enabled: false, freeEligible: false })),
+        ]);
+      } catch {
+        return error("PROVIDER_EXISTS", "A provider with this key already exists in the organization.", 409, requestId);
+      }
+      return json({ provider: { id, providerKey, displayName, enabled: false, freeEligible: false } }, 201, requestId);
+    }
+
+    const providerModelsMatch = url.pathname.match(/^\/api\/providers\/([^/]+)\/models$/);
+    if (providerModelsMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send model metadata as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = await request.json();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const modelKey = typeof input.modelKey === "string" ? input.modelKey.trim() : "";
+      const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
+      const maxOutputTokens = input.maxOutputTokens === undefined ? 512 : Number(input.maxOutputTokens);
+      if (!modelKey || modelKey.length > 160 || !displayName || displayName.length > 120 || !Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 8192) return error("INVALID_MODEL", "Provide model key, display name, and maxOutputTokens between 1 and 8192.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "provider.configure" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const providerId = providerModelsMatch[1]!;
+      const provider = await env.DB.prepare("SELECT id FROM ai_providers WHERE id = ? AND organization_id = ?").bind(providerId, member.organizationId).first<{ id: string }>();
+      if (!provider) return error("PROVIDER_NOT_FOUND", "The provider was not found in this organization.", 404, requestId);
+      const id = crypto.randomUUID();
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO ai_models (id, organization_id, provider_id, model_key, display_name, enabled, free_eligible, max_output_tokens) VALUES (?, ?, ?, ?, ?, 0, 0, ?)").bind(id, member.organizationId, providerId, modelKey, displayName, maxOutputTokens),
+          env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+            VALUES (?, ?, 'member', ?, 'provider.model.register', 'ai_model', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ providerId, modelKey, enabled: false, freeEligible: false })),
+        ]);
+      } catch {
+        return error("MODEL_EXISTS", "A model with this key already exists for the provider.", 409, requestId);
+      }
+      return json({ model: { id, providerId, modelKey, displayName, enabled: false, freeEligible: false, maxOutputTokens } }, 201, requestId);
+    }
+
     if (url.pathname === "/api/providers" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "provider.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
