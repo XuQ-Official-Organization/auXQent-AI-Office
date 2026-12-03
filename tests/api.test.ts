@@ -535,4 +535,64 @@ describe("HTTP API boundary", () => {
     expect(statements.some((sql) => sql.includes("project_members"))).toBe(true);
   });
 
+
+  it("returns only the authenticated member's tenant-scoped notifications and unread count", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const notifications = [{ id: "notice-1", title: "Task updated", readAt: null }];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async all() { return { results: notifications }; },
+          async first() { return { count: 1 }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/notifications"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { items: typeof notifications; unreadCount: number };
+    expect(body.items).toEqual(notifications);
+    expect(body.unreadCount).toBe(1);
+    expect(statements).toHaveLength(2);
+    for (const statement of statements) {
+      expect(statement.sql).toContain("organization_id = ? AND member_id = ?");
+      expect(statement.values).toEqual(["org-1", "member-1"]);
+    }
+  });
+
+  it("marks a notification read only for its authenticated member and tenant", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() { return null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/notifications/notice-1/read", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test" },
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(statements).toHaveLength(1);
+    expect(statements[0]!.sql).toContain("organization_id = ? AND member_id = ?");
+    expect(statements[0]!.values).toEqual(["notice-1", "org-1", "member-1"]);
+  });
+
 });
