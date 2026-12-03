@@ -185,6 +185,25 @@ export async function completeClaimedTask(
   }
   const eventId = crypto.randomUUID();
   const results = await db.batch([
+    db.prepare(`INSERT INTO task_events
+      (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status, reason)
+      SELECT ?, t.organization_id, t.id, 'system',
+             (SELECT worker_id FROM task_attempts WHERE organization_id = t.organization_id
+               AND task_id = t.id AND attempt_number = t.attempt_count),
+             'task.succeeded', 'running', 'succeeded', ?
+      FROM tasks t
+      WHERE t.organization_id = ? AND t.lease_owner = ?
+        AND t.status = 'running' AND t.lease_expires_at > ?`)
+      .bind(eventId, resultSummary, organizationId, leaseToken, now),
+    db.prepare(`UPDATE task_attempts
+      SET status = 'succeeded', finished_at = ?, heartbeat_at = ?
+      WHERE organization_id = ?
+        AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND lease_owner = ?
+          AND status = 'running' AND lease_expires_at > ?)
+        AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ?
+          AND status = 'running' AND lease_expires_at > ?)
+        AND status = 'running'`)
+      .bind(now, now, organizationId, organizationId, leaseToken, now, organizationId, leaseToken, now),
     db.prepare(`UPDATE tasks
       SET status = 'succeeded', result_summary = ?, completed_at = ?,
           lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
@@ -192,20 +211,6 @@ export async function completeClaimedTask(
         AND status = 'running' AND lease_expires_at > ?
       RETURNING id`)
       .bind(resultSummary, now, now, organizationId, leaseToken, now),
-    db.prepare(`UPDATE task_attempts
-      SET status = 'succeeded', finished_at = ?, heartbeat_at = ?
-      WHERE organization_id = ?
-        AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND id = (SELECT task_id FROM task_attempts WHERE organization_id = ? AND worker_id = ? ORDER BY attempt_number DESC LIMIT 1))
-        AND status = 'running'`)
-      .bind(now, now, organizationId, organizationId, organizationId, leaseToken),
-    db.prepare(`INSERT INTO task_events
-      (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status, reason)
-      SELECT ?, organization_id, id, 'system', ?, 'task.succeeded', 'running', 'succeeded', ?
-      FROM tasks WHERE organization_id = ? AND id = (
-        SELECT id FROM tasks WHERE organization_id = ? AND status = 'succeeded' AND completed_at = ?
-        ORDER BY updated_at DESC LIMIT 1
-      )`)
-      .bind(eventId, leaseToken, resultSummary, organizationId, organizationId, now),
   ]);
-  return (results[0]?.results?.length ?? 0) === 1;
+  return (results[2]?.results?.length ?? 0) === 1;
 }
