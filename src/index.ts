@@ -2548,6 +2548,41 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ lesson: { id, projectId, title, lesson, sourceTaskId } }, 201, requestId);
     }
 
+    // Export requests create approval records only; this route never executes an export.
+    if (url.pathname === "/api/data-exports" && request.method === "GET") {
+      if (member.role !== "owner" && member.role !== "admin") return error("POLICY_DENIED", "Only workspace owners and administrators may view export requests.", 403, requestId);
+      const jobs = await env.DB.prepare(`SELECT id, status, format, include_private AS includePrivate, expires_at AS expiresAt, created_at AS createdAt FROM data_export_jobs WHERE organization_id = ? ORDER BY created_at DESC LIMIT 50`).bind(member.organizationId).all();
+      return json({ items: jobs.results }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/data-exports" && request.method === "POST") {
+      if (member.role !== "owner" && member.role !== "admin") return error("POLICY_DENIED", "Only workspace owners and administrators may request an export.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send export requests as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 1_024) return error("BODY_TOO_LARGE", "The export request exceeds the 1 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_BODY", "The request body must contain valid JSON.", 400, requestId);
+      }
+      const format = input.format === undefined ? "json" : input.format;
+      const includePrivate = input.includePrivate === true;
+      if ((format !== "json" && format !== "csv") || Object.keys(input).some((key) => !["format", "includePrivate"].includes(key)) || (input.includePrivate !== undefined && typeof input.includePrivate !== "boolean")) {
+        return error("INVALID_EXPORT_OPTIONS", "Choose json or csv and an optional boolean includePrivate value.", 400, requestId);
+      }
+      const jobId = crypto.randomUUID();
+      const approvalId = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO data_export_jobs (id, organization_id, requested_by, format, include_private) VALUES (?, ?, ?, ?, ?)`).bind(jobId, member.organizationId, member.id, format, includePrivate ? 1 : 0),
+        env.DB.prepare(`INSERT INTO approval_requests (id, organization_id, requested_by_type, requested_by_id, action_type, target_type, target_id, summary, risk_level, status, expires_at) VALUES (?, ?, 'member', ?, 'data.export', 'data_export_job', ?, ?, 'high', 'pending', datetime('now', '+7 days'))`).bind(approvalId, member.organizationId, member.id, jobId, `Approve workspace data export (${format}).`),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json) VALUES (?, ?, 'member', ?, 'data.export.request', 'data_export_job', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, jobId, requestId, JSON.stringify({ format, includePrivate, approvalId, executionEnabled: false })),
+      ]);
+      return json({ job: { id: jobId, status: "pending", format, includePrivate, approvalId, executionEnabled: false } }, 201, requestId);
+    }
+
     const automationRunsMatch = url.pathname.match(/^\/api\/automations\/([^/]+)\/runs$/);
     if (automationRunsMatch && request.method === "GET") {
       const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "automation.read" });
