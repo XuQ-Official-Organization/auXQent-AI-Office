@@ -119,7 +119,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Tenant isolation tests — NOT VERIFIED; tenant predicates exist in routes but cross-tenant request tests are not yet implemented.
 - [ ] CSRF and rate limiting
 - [ ] Input validation and output encoding
-- [ ] Security headers and CSP
+- [ ] Security headers and CSP — IN PROGRESS; baseline CSP, frame, MIME-sniffing, referrer, permissions, cross-origin, and HSTS headers are applied to Worker responses and asserted in API boundary tests; CSP tuning and browser verification remain.
 - [ ] Secret handling and redaction
 - [ ] Immutable approval/audit history
 - [ ] Backup and recovery procedure
@@ -159,8 +159,8 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Conversation participant management, membership-aware message access, and notification creation/read APIs.
 - [x] Analytics, database/task monitoring, incident lifecycle, audit explorer, and AI Offices directory APIs with initial views.
 - [x] Owner-only provider/model and MCP server/tool registration surfaces; provider/model records are disabled and free-tier unverified; MCP servers/tools remain disabled and are never executed.
-- [x] Manual UI integrity check on the current branch: 262 HTML IDs, 229 unique JavaScript ID references, zero missing references (commit `024cf03e`).
-- [x] CI runs #298/#299 passed for `024cf03e`; CI runs #300/#302 passed for checklist commit `7b2bcbcc`; CI run #303 passed for `293b85a7`, including the new HTTP API boundary tests. Checks cover TypeScript, browser JavaScript syntax, SQLite migration validation, and unit tests.
+- [x] Manual UI integrity check on the current branch: 262 HTML IDs, 229 unique JavaScript ID references, zero missing references.
+- [x] CI runs #298/#299 passed for `024cf03e`; #300/#302 passed for checklist commit `7b2bcbcc`; #303 passed for `293b85a7` with HTTP API boundary tests; #314 passed for `ccbd14bb` with security-header assertions. Checks cover TypeScript, browser JavaScript syntax, SQLite migration validation, and unit tests. Latest navigation/access-control UI change is awaiting CI.
 - [ ] Browser/E2E tests, request-level API integration tests, tenant-isolation tests, accessibility checks, and mobile-device testing remain unverified.
 - [ ] Database migrations have not been applied to an actual D1 database.
 - [ ] No task queue producer/consumer, worker lease/retry/recovery runtime, central-agent planning/delegation runtime, AI provider invocation adapter, automation scheduler/executor, MCP execution runtime, data export/retention worker, or automated alert delivery exists yet.
