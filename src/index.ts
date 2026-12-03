@@ -6,6 +6,7 @@ import { consumeMemberWriteLimit } from "./rate-limit";
 import { recoverExpiredTaskLeases, promoteDueRetries, type TaskQueueDatabase } from "./task-queue";
 import { scheduleDueAutomations, type AutomationSchedulerDatabase } from "./automation-scheduler";
 import { cancelPendingAutomationRun, recoverExpiredAutomationRuns, type AutomationRunDatabase } from "./automation-runs";
+import { purgeExpiredRetentionData, type RetentionDatabase } from "./retention";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -3120,7 +3121,8 @@ export default {
     const taskMaintenanceEnabled = env.TASK_MAINTENANCE_ENABLED === "true";
     const automationSchedulerEnabled = env.AUTOMATION_SCHEDULER_ENABLED === "true";
     const automationRunRecoveryEnabled = env.AUTOMATION_RUN_RECOVERY_ENABLED === "true";
-    if (!taskMaintenanceEnabled && !automationSchedulerEnabled && !automationRunRecoveryEnabled) return;
+    const dataRetentionEnabled = env.DATA_RETENTION_ENABLED === "true";
+    if (!taskMaintenanceEnabled && !automationSchedulerEnabled && !automationRunRecoveryEnabled && !dataRetentionEnabled) return;
     ctx.waitUntil((async () => {
       if (taskMaintenanceEnabled) {
         try {
@@ -3182,6 +3184,38 @@ export default {
           }));
         } catch (cause) {
           console.error(JSON.stringify({ event: "automation_run_recovery_error", errorName: cause instanceof Error ? cause.name : "UnknownError" }));
+        }
+      }
+      if (dataRetentionEnabled) {
+        try {
+          const organizations = await env.DB.prepare(
+            "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 50"
+          ).all<{ id: string }>();
+          const db = env.DB as unknown as RetentionDatabase;
+          let deleted = 0;
+          let audits = 0;
+          let skipped = 0;
+          let failures = 0;
+          for (const organization of organizations.results || []) {
+            try {
+              const result = await purgeExpiredRetentionData(db, organization.id);
+              deleted += result.recordsDeleted;
+              audits += result.auditEventsWritten;
+              skipped += result.skippedPolicies;
+            } catch {
+              failures += 1;
+            }
+          }
+          console.log(JSON.stringify({
+            event: "retention_cleanup",
+            organizationsChecked: organizations.results?.length || 0,
+            recordsDeleted: deleted,
+            auditEventsWritten: audits,
+            skippedPolicies: skipped,
+            organizationFailures: failures,
+          }));
+        } catch (cause) {
+          console.error(JSON.stringify({ event: "retention_cleanup_error", errorName: cause instanceof Error ? cause.name : "UnknownError" }));
         }
       }
     })());
