@@ -1,0 +1,88 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  claimNextAutomationRun, completeAutomationRun, failAutomationRun,
+  heartbeatAutomationRun, type AutomationRunDatabase,
+} from "../src/automation-runs";
+
+describe("automation run lease lifecycle", () => {
+  it("claims only pending work for active automations and organizations", async () => {
+    const statements: string[] = [];
+    const db: AutomationRunDatabase = {
+      prepare(sql) {
+        return { bind() { statements.push(sql); return this; } };
+      },
+      batch: vi.fn(async () => [
+        { results: [{
+          id: "run-1", organizationId: "org-1", automationId: "auto-1",
+          triggerPayload: "{}", attemptCount: 1, maxAttempts: 3,
+          leaseExpiresAt: "2026-12-03T10:01:30.000Z", leaseToken: "lease-1",
+        }] },
+        { meta: { changes: 1 } },
+        { meta: { changes: 1 } },
+      ]),
+    };
+    const result = await claimNextAutomationRun(db, "org-1", "worker-1", "2026-12-03T10:00:00.000Z");
+    expect(result?.id).toBe("run-1");
+    expect(statements).toHaveLength(3);
+    expect(statements[0]).toContain("a.status = 'active'");
+    expect(statements[0]).toContain("o.status = 'active'");
+    expect(statements[0]).toContain("r.attempt_count < r.max_attempts");
+    expect(statements[1]).toContain("INSERT INTO automation_run_attempts");
+    expect(statements[2]).toContain("automation.run.claimed");
+  });
+
+  it("returns null when there is no pending run", async () => {
+    const db: AutomationRunDatabase = {
+      prepare: () => ({ bind() { return this; } }),
+      batch: vi.fn(async () => [{ results: [] }, { meta: { changes: 0 } }, { meta: { changes: 0 } }]),
+    };
+    await expect(claimNextAutomationRun(db, "org-1", "worker-1", "2026-12-03T10:00:00.000Z")).resolves.toBeNull();
+  });
+
+  it("rejects invalid claim identity and lease bounds before touching D1", async () => {
+    const batch = vi.fn();
+    const db: AutomationRunDatabase = { prepare: () => ({ bind() { return this; } }), batch };
+    await expect(claimNextAutomationRun(db, "", "worker")).rejects.toThrow("identity");
+    await expect(claimNextAutomationRun(db, "org", "worker", "invalid")).rejects.toThrow("lease time");
+    await expect(claimNextAutomationRun(db, "org", "worker", "2026-12-03T10:00:00.000Z", 5)).rejects.toThrow("lease time");
+    expect(batch).not.toHaveBeenCalled();
+  });
+
+  it("heartbeats only a live lease and updates the matching attempt", async () => {
+    const statements: string[] = [];
+    const db: AutomationRunDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: vi.fn(async () => [{ results: [{ id: "run-1" }] }, { meta: { changes: 1 } }]),
+    };
+    await expect(heartbeatAutomationRun(db, "org-1", "lease-1", "2026-12-03T10:00:00.000Z")).resolves.toBe(true);
+    expect(statements[0]).toContain("lease_expires_at > ?");
+    expect(statements[1]).toContain("automation_run_attempts");
+  });
+
+  it("completes only the current live lease", async () => {
+    const statements: string[] = [];
+    const db: AutomationRunDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { results: [{ id: "run-1" }] }]),
+    };
+    await expect(completeAutomationRun(db, "org-1", "lease-1", "Finished", "2026-12-03T10:00:10.000Z")).resolves.toBe(true);
+    expect(statements[0]).toContain("status = 'succeeded'");
+    expect(statements[1]).toContain("lease_token = NULL");
+    expect(statements[1]).toContain("lease_expires_at > ?");
+  });
+
+  it("schedules bounded retry or terminal failure under the live lease", async () => {
+    const statements: string[] = [];
+    const db: AutomationRunDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); } return this; } },
+      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { results: [{ status: "pending" }] }]),
+    };
+    await expect(failAutomationRun(
+      db, "org-1", "lease-1", "ACTION_TIMEOUT", "Action timed out",
+      "2026-12-03T10:00:00.000Z", 30,
+    )).resolves.toBe("pending");
+    expect(statements[0]).toContain("status = 'failed'");
+    expect(statements[1]).toContain("attempt_count < max_attempts");
+    expect(statements[1]).toContain("lease_token = NULL");
+  });
+});
