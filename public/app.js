@@ -77,8 +77,8 @@ function renderRecords(items, label) {
       : item.decision || item.lesson || item.description || item.purpose || item.category || item.createdAt || item.created_at || "";
     if (item.rationale) meta.textContent += ` · Rationale: ${item.rationale}`;
     if (activeView === "security") meta.textContent = [item.outcome, item.actorType, item.actorId, item.createdAt].filter(Boolean).join(" · ");
-    if (activeView === "providers") meta.textContent = [item.providerKey, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified", item.maxOutputTokens ? `Max output: ${item.maxOutputTokens}` : ""].filter(Boolean).join(" · ");
-    if (activeView === "mcp") meta.textContent = [item.endpoint, item.serverName, item.toolKey, item.requiresApproval ? "Approval required" : ""].filter(Boolean).join(" · ");
+    if (activeView === "providers") meta.textContent = item.recordType === "model" ? [`Model: ${item.modelKey}`, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified", `Max output: ${item.maxOutputTokens}`].join(" · ") : [item.providerKey, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified"].filter(Boolean).join(" · ");
+    if (activeView === "mcp") meta.textContent = item.recordType === "tool" ? [`Tool: ${item.toolKey}`, item.serverName, item.requiresApproval ? "Approval required" : "Approval not marked"].filter(Boolean).join(" · ") : item.endpoint || "";
     if (activeView === "incidents") meta.textContent = [item.severity, item.source, item.createdAt].filter(Boolean).join(" · ");
     if (item.metric) meta.textContent = [item.status ? `Status: ${item.status}` : "", item.total !== undefined ? `Total: ${item.total}` : "", item.active !== undefined ? `Active: ${item.active}` : "", item.open !== undefined ? `Open: ${item.open}` : "", item.failed !== undefined ? `Failed: ${item.failed}` : "", item.pending !== undefined ? `Pending: ${item.pending}` : "", item.count !== null && item.count !== undefined ? `Count: ${item.count}` : ""].filter(Boolean).join(" · ");
     if (activeView === "administration" && item.recordType === "invitation") meta.textContent = `Invitation · Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
@@ -119,7 +119,7 @@ function renderRecords(items, label) {
       revoke.textContent = "Revoke";
       row.append(revoke);
     }
-    if (activeView === "providers" && item.id && currentMember?.role === "owner") {
+    if (activeView === "providers" && item.recordType !== "model" && item.id && currentMember?.role === "owner") {
       const addModel = document.createElement("button");
       addModel.type = "button";
       addModel.className = "record-action";
@@ -127,7 +127,7 @@ function renderRecords(items, label) {
       addModel.textContent = "Add model";
       row.append(addModel);
     }
-    if (activeView === "mcp" && item.id && currentMember?.role === "owner") {
+    if (activeView === "mcp" && item.recordType !== "tool" && item.id && currentMember?.role === "owner") {
       const addTool = document.createElement("button");
       addTool.type = "button";
       addTool.className = "record-action";
@@ -255,7 +255,19 @@ async function openView(viewName) {
     return;
   }
   try {
-    if (viewName === "administration") {
+    if (viewName === "providers") {
+      const data = await api("/api/providers");
+      renderRecords([
+        ...(data.items || []).map((item) => ({ ...item, recordType: "provider" })),
+        ...(data.models || []).map((item) => ({ ...item, recordType: "model" }))
+      ], "Providers and models");
+    } else if (viewName === "mcp") {
+      const data = await api("/api/mcp");
+      renderRecords([
+        ...(data.items || []).map((item) => ({ ...item, recordType: "server" })),
+        ...(data.tools || []).map((item) => ({ ...item, recordType: "tool" }))
+      ], "MCP servers and tools");
+    } else if (viewName === "administration") {
       const [members, invitations] = await Promise.all([api("/api/members"), api("/api/invitations")]);
       const records = [
         ...(members.items || []).map((item) => ({ ...item, recordType: "member" })),
