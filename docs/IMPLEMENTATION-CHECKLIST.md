@@ -15,14 +15,14 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 ## B. Organization
 - [ ] Organization profile and settings — IN PROGRESS; owner-only profile rename with revision guard; full organization settings and ownership recovery remain.
 - [ ] Departments and teams
-- [ ] Membership and invitations — IN PROGRESS; owner/admin invitation create/list/revoke and authenticated single-use acceptance APIs plus initial UI; invitation token must still be shared manually (no email delivery integration).
+- [ ] Membership and invitations — IN PROGRESS; owner/admin create/list/revoke and authenticated single-use acceptance APIs, member directory, role changes, suspension/reactivation UI, and inviter notification on acceptance; token sharing remains manual, and ownership transfer/recovery is not implemented.
 - [ ] Roles and permission matrix
 - [ ] Organization-scoped data isolation
 - [ ] Ownership transfer and account recovery policy
 
 ## C. Projects
 - [ ] Project CRUD and lifecycle — IN PROGRESS; create/update and milestone workflow present; archive/delete lifecycle and project-scoped resource enforcement remain.
-- [ ] Project members and permissions — IN PROGRESS; tenant-scoped list/upsert/remove APIs with owner/admin policy checks and audit events; project-level enforcement across all project resources and API integration tests remain.
+- [ ] Project members and permissions — IN PROGRESS; tenant-scoped list/upsert/remove APIs with owner/admin policy checks and audit events; project-level access enforcement across every resource and API integration tests remain.
 - [ ] Milestones, goals, and status — IN PROGRESS; tenant-scoped list/create/status-update APIs and project dialog UI added; runtime API tests and full goal/dependency support remain.
 - [ ] Project-linked tasks and knowledge
 - [ ] Project activity and reporting
@@ -30,7 +30,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 ## D. Agent workforce
 - [ ] Agent directory and profiles
 - [ ] Agent role, department, and responsibility
-- [ ] Agent instructions and versioning — IN PROGRESS; owner/admin read/update API with optimistic timestamp guard, revision history, audit events, and initial editor UI; revision concurrency and runtime API tests remain.
+- [ ] Agent instructions and versioning — IN PROGRESS; owner/admin read/update API, revision history, audit records, and editor UI. Capability grant/revoke APIs and UI use an allowlist that excludes external execution, MCP, provider, deployment, and secret actions; agent-side enforcement and revision concurrency tests remain.
 - [ ] Skill/capability registry
 - [ ] Tool grants and least-privilege enforcement
 - [ ] Agent budgets and free-model eligibility
@@ -44,30 +44,30 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Delegation and assignment
 - [ ] Policy check before every action
 - [ ] Human approval flow
-- [ ] Queue producer/consumer
-- [ ] Idempotency and duplicate protection
-- [ ] Leases, heartbeats, and expiry recovery
-- [ ] Bounded retries and backoff
+- [ ] Queue producer/consumer — NOT IMPLEMENTED; tasks remain drafts and no worker consumes queued work.
+- [ ] Idempotency and duplicate protection — PARTIAL; task draft creation uses idempotency; full execution/worker deduplication is not implemented.
+- [ ] Leases, heartbeats, and expiry recovery — NOT IMPLEMENTED; schema and pure lease-expiry helper exist, but no worker lease lifecycle.
+- [ ] Bounded retries and backoff — PARTIAL; pure bounded backoff helper is tested, but no execution retry worker.
 - [ ] Cancellation and timeout
 - [ ] Dead-letter/recovery handling
-- [ ] Task result and artifact provenance
+- [ ] Task result and artifact provenance — IN PROGRESS; tenant-scoped artifact create/list APIs with SHA-256 and provenance, event history, and task detail UI; agent-produced artifacts and E2E tests remain.
 
 ## F. AI Office experience
 - [ ] Office overview/dashboard
 - [ ] Department and room navigation
 - [ ] Agent work status and activity
 - [ ] Task board and task detail
-- [ ] Messenger and task-linked conversations
+- [ ] Messenger and task-linked conversations — IN PROGRESS; conversation participant APIs, roster UI, membership-scoped visibility, message notifications, and read-state tracking; task linking and full notification delivery remain.
 - [ ] Notifications and unread state — IN PROGRESS; member-scoped list/unread-count/read APIs exist; notification generation and UI badge/inbox remain.
 - [ ] Mobile responsive layout
 - [ ] Accessibility and keyboard support
 
 ## G. Shared Brain and Knowledge
-- [ ] Knowledge document CRUD
+- [ ] Knowledge document CRUD — IN PROGRESS; create/update/search/revision history APIs and initial UI; delete/archive and full lifecycle remain.
 - [ ] Categories, tags, and source provenance
 - [ ] Decisions and rationale
 - [ ] Lessons learned
-- [ ] Research records
+- [ ] Research records — IN PROGRESS; visibility-aware create/list APIs and Shared Brain form; update/delete and source verification remain.
 - [ ] Project and agent notes
 - [ ] Permission-aware search
 - [ ] Revision history
@@ -83,7 +83,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Audit and quota accounting
 
 ## I. AI Providers
-- [ ] Provider registry — IN PROGRESS; tenant-scoped read API for provider/model configuration and quota usage; configuration UI, credential handling, and provider adapters remain.
+- [ ] Provider registry — IN PROGRESS; owner-only provider/model registration and read UI; entries remain disabled and free-tier unverified, with no credential storage or provider adapter.
 - [ ] Model capability metadata — IN PROGRESS; provider/model metadata is exposed read-only; verified free-tier evidence and configuration workflow remain.
 - [ ] Free-tier eligibility verification
 - [ ] Daily quota accounting
@@ -93,7 +93,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] AI usage audit and privacy controls
 
 ## J. MCP
-- [ ] MCP server registry — IN PROGRESS; tenant-scoped read-only registry API and UI; server registration, endpoint validation, and lifecycle management remain.
+- [ ] MCP server registry — IN PROGRESS; owner-only server/tool registration and registry UI; servers/tools remain disabled, with no network connection or external execution.
 - [ ] Tool manifest and schema validation
 - [ ] Allow-list and per-tool scopes
 - [ ] Policy evaluation and approval
@@ -104,13 +104,13 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Revocation and emergency kill switch
 
 ## K. Analytics and monitoring
-- [ ] Task throughput and latency
+- [ ] Task throughput and latency — PARTIAL; basic aggregate task counts exist, but no execution telemetry.
 - [ ] Agent activity and success rates
-- [ ] Queue depth and quota consumption
+- [ ] Queue depth and quota consumption — NOT IMPLEMENTED; no live queue consumer or enforced quota ledger.
 - [ ] AI usage and daily remaining budget
-- [ ] Error rates and health status
+- [ ] Error rates and health status — IN PROGRESS; database reachability, failed tasks, expired leases, and open incidents are exposed; automated collection and alerting remain.
 - [ ] Audit event explorer — IN PROGRESS; tenant-scoped audit log read API and Security & Audit view added; filters, pagination, and access tests remain.
-- [ ] Alerts and owner-visible incidents — IN PROGRESS; manual incident create/list/acknowledge/resolve APIs and initial UI; automated alert generation and delivery remain.
+- [ ] Alerts and owner-visible incidents — IN PROGRESS; manual incident create/list/acknowledge/resolve APIs and UI; automated alert generation and delivery remain.
 - [ ] Retention and export controls
 
 ## L. Administration and security
@@ -146,13 +146,24 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 ## Current verified status
 
-- [x] Repository identity corrected and verified.
-- [x] Cloudflare connection identity verified against the owner-selected account.
-- [x] Read-only Cloudflare resource inventory completed: no Workers, D1 databases, or Queues found in that account at audit time.
-- [ ] Application implementation — IN PROGRESS; the current draft branch contains initial organization bootstrap, Access authentication/membership checks, tenant-scoped directory reads, project create/update with revision guards, draft task creation/cancellation, approval request/owner decision records, Shared Brain document create/update/revision-history/search APIs, decision and lesson list/create APIs with basic Shared Brain create/list UI integration (not yet browser-tested), internal conversation/message APIs, paused-only automation definition management, and owner-only organization profile updates with revision guards. Project milestone APIs/UI, organization invitations and acceptance, project membership management, agent instruction revision APIs/UI, member-scoped notifications, analytics, monitoring, incidents, audit explorer, and read-only provider/MCP registry views have been added on the draft branch. Invitation tokens are shared manually; no email delivery exists. Providers and MCP remain non-executable and disabled. Runtime API/E2E and tenant-isolation tests remain unverified.
-- [ ] Frontend integration — IN PROGRESS; initial task and knowledge create forms plus owner approval/task cancellation controls are present; decision/lesson forms and combined listing were added in commits eedae2b6, 638fa118, 50a95e38, and 0215aa16. Manual JavaScript parse and app-to-HTML ID-reference checks passed on earlier changes. CI run #212 passed TypeScript, JavaScript syntax, migration validation, and unit tests for commit `3f302aa3`; subsequent policy-test and checklist commits still require a fresh run. No browser automation, accessibility audit, or real mobile-device test has been performed.
-- [ ] Automated verification — PARTIALLY VERIFIED; the CI runs #200/#201 passed for `becebc37`; #202/#203 passed for incident APIs at `b237bf6c`; #206/#207 passed for incident UI at `0daa20e5`; and #212 passed for provider/MCP read views at `3f302aa3`. These runs cover TypeScript, browser-JS syntax, SQLite migration validation, and the configured unit-test suite. A new policy test was added after #212 and still needs CI. API integration, tenant-isolation, live D1, queue, browser behavior, and accessibility checks remain unverified. The repository currently has no committed dependency lockfile.
-- [ ] Database migration validation — NOT VERIFIED; migration has not been applied or tested against an isolated database.
-- [ ] Remaining modules — IN PROGRESS; added additive migration `0002_workspace_operations.sql` for invitations, project members/milestones, agent instruction revisions, task attempts/artifacts, research records, conversation participants, notifications, automation runs, daily AI quota counters, MCP tool grants (disabled by default), metrics, incidents, export jobs, and retention policies. Added pure orchestration primitives for dependency DAG validation/order, bounded retry backoff, lease expiry checks, and quota spend guards with unit tests. Added tenant-scoped Project Milestones list/create/status-update APIs with policy checks and audit records. These are foundations, not complete end-to-end module workflows. Full API/UI integration, queue consumers, scheduler, provider adapter, MCP controls, analytics/monitoring workflows, and live tenant-isolation tests remain.
-- [ ] Cloudflare resource provisioning — NOT STARTED; requires a separate approved action.
-- [ ] Production deployment — NOT STARTED; requires explicit approval.
+- [x] Repository identity and isolated working branch verified.
+- [x] CI migration validator runs every SQL migration against ephemeral SQLite and checks the operational schema.
+- [x] Pure orchestration primitives for dependency graph validation/order, bounded retry backoff, lease expiry, and quota guards have unit tests.
+- [x] Tenant-scoped milestone list/create/status-update APIs and project milestone UI.
+- [x] Tenant-scoped project membership list/upsert/remove APIs with owner/admin authorization and audit records.
+- [x] Organization invitation create/list/revoke and authenticated single-use acceptance; tokens are SHA-256 hashed at rest and expire after seven days. Invite delivery remains manual.
+- [x] Member directory, role changes, and suspend/reactivate APIs/UI; ownership transfer is not available.
+- [x] Agent instruction revision APIs/UI and capability grant/revoke APIs/UI. Capability grants are metadata-only; there is no authenticated agent runtime enforcing them yet.
+- [x] Research record create/list with private, project, and organization visibility rules.
+- [x] Task artifact create/list with SHA-256 content hash, provenance metadata, task event history, draft-only assignment, and dependency create/remove APIs with cycle checks.
+- [x] Conversation participant management, membership-aware message access, and notification creation/read APIs.
+- [x] Analytics, database/task monitoring, incident lifecycle, audit explorer, and AI Offices directory APIs with initial views.
+- [x] Owner-only provider/model and MCP server/tool registration surfaces; provider/model records are disabled and free-tier unverified; MCP servers/tools remain disabled and are never executed.
+- [x] Manual UI integrity check on the current branch: 262 HTML IDs, 229 unique JavaScript ID references, zero missing references (commit `024cf03e`).
+- [x] CI run #298 for commit `024cf03e`: TypeScript, browser JavaScript syntax, SQLite migration validation, and unit tests all passed; final workflow cleanup was still completing when recorded.
+- [ ] Browser/E2E tests, request-level API integration tests, tenant-isolation tests, accessibility checks, and mobile-device testing remain unverified.
+- [ ] Database migrations have not been applied to an actual D1 database.
+- [ ] No task queue producer/consumer, worker lease/retry/recovery runtime, central-agent planning/delegation runtime, AI provider invocation adapter, automation scheduler/executor, MCP execution runtime, data export/retention worker, or automated alert delivery exists yet.
+- [ ] Security review, deployment review, and production release checks are not complete.
+- [ ] Cloudflare provisioning and staging writes require explicit approval; production changes, merge, and deployment remain prohibited without separate explicit approval.
+- [ ] The repository has no committed dependency lockfile; reproducible dependency installation remains open.
