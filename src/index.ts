@@ -929,9 +929,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           }
           const taskIdByPlanId = new Map(validation.tasks.map(task => [task.id, crypto.randomUUID()]));
           queuedTaskIds = validation.tasks.map(task => taskIdByPlanId.get(task.id)!);
-          const approvalGuard = (planId: string, revision: number) =>
-            `EXISTS (SELECT 1 FROM central_agent_plans WHERE id = '${planId}' AND organization_id = '${member.organizationId}' AND status = 'approved' AND revision = ${revision})
-             AND EXISTS (SELECT 1 FROM approval_requests WHERE id = '${approvalId}' AND organization_id = '${member.organizationId}' AND status = 'approved')`;
+          const approvalGuard = `EXISTS (SELECT 1 FROM central_agent_plans WHERE id = ? AND organization_id = ? AND status = 'approved' AND revision = ?)
+             AND EXISTS (SELECT 1 FROM approval_requests WHERE id = ? AND organization_id = ? AND status = 'approved')`;
           const decisionStatements = [
             env.DB.prepare(
               `UPDATE approval_requests
@@ -956,9 +955,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
                  created_by, idempotency_key, max_attempts, available_at)
                SELECT ?, ?, ?, ?, 'queued', ?, ?, ?, ?, 3,
                       strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                WHERE ${approvalGuard(approval.targetId, approvedPlan.revision + 1)}`
+                WHERE ${approvalGuard}`
             ).bind(taskId, member.organizationId, task.title, task.description, task.priority,
-              task.assignedAgentId, member.id, `ca:${approvedPlan.id}:${validation.tasks.indexOf(task)}`));
+              task.assignedAgentId, member.id, `ca:${approvedPlan.id}:${validation.tasks.indexOf(task)}`,
+              approval.targetId, member.organizationId, approvedPlan.revision + 1, approvalId, member.organizationId));
           }
           for (const task of validation.tasks) {
             for (const dependencyId of task.dependsOn) {
