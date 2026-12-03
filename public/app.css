@@ -43,3 +43,16 @@
 .office-more{grid-column:1/-1;justify-self:center;border:1px dashed #6e6594;border-radius:8px;padding:8px 12px;background:#242139;color:#d7ceff;font:inherit;font-size:10px}
 .office-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 @media(max-width:760px){.office-team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.office-scene{padding:16px 12px}.office-desk{padding:10px 6px}.office-shortcuts .record-action{flex:1 1 calc(50% - 8px);min-height:38px}}
+
+
+/* Interactive Three.js office scene */
+.office-scene{min-height:440px;isolation:isolate;background:#111827}
+.office-scene:before{display:none}
+.office-3d-host{position:absolute;inset:0;z-index:0;overflow:hidden;border-radius:inherit;touch-action:pan-y}
+.office-3d-host canvas{display:block;width:100%;height:100%;outline:none}
+.office-brain,.office-team-grid{z-index:2}
+.office-brain{background:rgba(35,30,59,.82);backdrop-filter:blur(8px);pointer-events:auto}
+.office-desk{background:rgba(27,38,57,.82);backdrop-filter:blur(7px)}
+.office-scene:after{content:"DRAG TO ROTATE · PINCH TO ZOOM";position:absolute;z-index:3;right:12px;bottom:9px;color:#d7d1f5a8;font-size:9px;letter-spacing:.12em;pointer-events:none}
+@media(max-width:760px){.office-scene{min-height:510px}.office-3d-host{inset:0}}
+@media(prefers-reduced-motion:reduce){.office-scene:after{content:"INTERACTIVE 3D OFFICE"}}
