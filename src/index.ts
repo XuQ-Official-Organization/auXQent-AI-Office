@@ -575,6 +575,76 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ milestone: { id: milestoneId, projectId, status } }, 200, requestId);
     }
 
+    const projectMembersMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/members$/);
+    if (projectMembersMatch && request.method === "GET") {
+      const projectId = projectMembersMatch[1]!;
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
+      if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      const result = await env.DB.prepare(
+        `SELECT pm.member_id AS memberId, m.email, m.display_name AS displayName, pm.role, pm.created_at AS joinedAt
+           FROM project_members pm JOIN members m ON m.id = pm.member_id
+          WHERE pm.organization_id = ? AND pm.project_id = ? AND m.status = 'active'
+          ORDER BY CASE pm.role WHEN 'lead' THEN 0 WHEN 'contributor' THEN 1 ELSE 2 END, m.display_name COLLATE NOCASE`
+      ).bind(member.organizationId, projectId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (projectMembersMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send project membership as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 4_096) return error("BODY_TOO_LARGE", "The membership request exceeds the 4 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const projectId = projectMembersMatch[1]!;
+      const memberId = typeof input.memberId === "string" ? input.memberId : "";
+      const role = typeof input.role === "string" ? input.role : "";
+      if (!memberId || !["lead", "contributor", "viewer"].includes(role)) return error("INVALID_PROJECT_MEMBER", "Provide an active organization member ID and a lead, contributor, or viewer role.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
+      if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      const target = await env.DB.prepare(
+        `SELECT m.id FROM members m JOIN organization_members om ON om.member_id = m.id
+          WHERE m.id = ? AND om.organization_id = ? AND om.status = 'active' AND m.status = 'active'`
+      ).bind(memberId, member.organizationId).first<{ id: string }>();
+      if (!target) return error("MEMBER_NOT_FOUND", "The member is not active in this organization.", 404, requestId);
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO project_members (project_id, organization_id, member_id, role)
+          VALUES (?, ?, ?, ?) ON CONFLICT(project_id,member_id) DO UPDATE SET role = excluded.role`).bind(projectId, member.organizationId, memberId, role),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'project.member.upsert', 'project', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, projectId, requestId, JSON.stringify({ memberId, role })),
+      ]);
+      return json({ projectMember: { projectId, memberId, role } }, 200, requestId);
+    }
+
+    const projectMemberMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/members\/([^/]+)$/);
+    if (projectMemberMatch && request.method === "DELETE") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      const projectId = projectMemberMatch[1]!;
+      const memberId = projectMemberMatch[2]!;
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const result = await env.DB.batch([
+        env.DB.prepare("DELETE FROM project_members WHERE organization_id = ? AND project_id = ? AND member_id = ?").bind(member.organizationId, projectId, memberId),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          SELECT ?, ?, 'member', ?, 'project.member.remove', 'project', ?, 'allowed', ?, ?
+          WHERE changes() = 1`).bind(crypto.randomUUID(), member.organizationId, member.id, projectId, requestId, JSON.stringify({ memberId })),
+      ]);
+      if (result[0]?.meta.changes !== 1) return error("PROJECT_MEMBER_NOT_FOUND", "The project membership was not found.", 404, requestId);
+      return json({ removed: true, projectId, memberId }, 200, requestId);
+    }
+
     if (url.pathname === "/api/automations" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
