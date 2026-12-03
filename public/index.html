@@ -248,5 +248,22 @@
       </footer>
     </main>
   </div>
+      <dialog id="milestones-dialog" class="modal" aria-labelledby="milestones-dialog-title">
+        <section class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">PROJECT DELIVERY</p><h2 id="milestones-dialog-title">Project milestones</h2></div><button type="button" class="icon-button" id="close-milestones-dialog" aria-label="Close">×</button></div>
+          <input type="hidden" id="milestones-project-id">
+          <div id="milestones-list" class="record-list" aria-live="polite">Loading milestones…</div>
+          <form id="milestone-form">
+            <label class="field-label" for="milestone-title">Milestone title</label>
+            <input id="milestone-title" maxlength="160" required placeholder="Milestone title">
+            <label class="field-label" for="milestone-description">Description</label>
+            <textarea id="milestone-description" maxlength="4000" rows="2" placeholder="Expected outcome"></textarea>
+            <label class="field-label" for="milestone-due-at">Due date</label>
+            <input id="milestone-due-at" type="date">
+            <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-milestone">Add milestone</button></div>
+            <p id="milestone-form-error" class="form-error" role="alert"></p>
+          </form>
+        </section>
+      </dialog>
 </body>
 </html>
