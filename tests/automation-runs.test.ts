@@ -34,6 +34,7 @@ describe("automation run lease lifecycle", () => {
     expect(statements[2]).toContain("changes() = 1");
     expect(statements[3]).toContain("DELETE FROM automation_run_attempts");
     expect(statements[4]).toContain("SET status = 'pending'");
+    expect(statements[4]).toContain("started_at = CASE WHEN attempt_count = 1 THEN NULL");
   });
 
   it("rolls back a claim when its attempt or audit record is incomplete", async () => {
