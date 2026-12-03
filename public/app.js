@@ -184,6 +184,14 @@ function renderRecords(items, label) {
       edit.textContent = "Edit";
       row.append(edit);
     }
+    if (activeView === "tasks" && item.id) {
+      const detail = document.createElement("button");
+      detail.type = "button";
+      detail.className = "record-action";
+      detail.dataset.taskDetail = item.id;
+      detail.textContent = "Details";
+      row.append(detail);
+    }
     if (activeView === "tasks" && item.id &&
         !["succeeded", "failed", "cancelled", "expired"].includes(item.status) &&
         (["owner", "admin", "manager"].includes(currentMember?.role) || item.created_by === currentMember?.id)) {
@@ -918,6 +926,44 @@ $("data-list").addEventListener("click", async (event) => {
     catch (error) { $("conversation-messages").textContent = error.message; }
     return;
   }
+  const taskDetailButton = event.target.closest("button[data-task-detail]");
+  if (taskDetailButton) {
+    const taskId = taskDetailButton.dataset.taskDetail;
+    $("task-detail-id").value = taskId || "";
+    $("task-artifact-error").textContent = "";
+    $("task-artifact-form").reset();
+    $("task-artifact-list").textContent = "Loading artifacts…";
+    $("task-event-list").textContent = "Loading task history…";
+    $("task-detail-title").textContent = "Task details";
+    $("task-detail-dialog").showModal();
+    try {
+      const [artifacts, events] = await Promise.all([
+        api(`/api/tasks/${encodeURIComponent(taskId)}/artifacts`),
+        api(`/api/tasks/${encodeURIComponent(taskId)}/events`)
+      ]);
+      $("task-artifact-list").replaceChildren();
+      for (const item of artifacts.items || []) {
+        const row = document.createElement("article"); row.className = "record-row";
+        const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.name;
+        const meta = document.createElement("small"); meta.textContent = `${item.artifactType} · SHA-256 ${item.contentSha256}`;
+        const content = document.createElement("p"); content.textContent = item.textContent || "";
+        detail.append(title, meta, content); row.append(detail); $("task-artifact-list").append(row);
+      }
+      if (!artifacts.items?.length) $("task-artifact-list").textContent = "No artifacts recorded.";
+      $("task-event-list").replaceChildren();
+      for (const item of events.items || []) {
+        const row = document.createElement("article"); row.className = "record-row";
+        const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.eventType;
+        const meta = document.createElement("small"); meta.textContent = [item.fromStatus, item.toStatus, item.reason, item.createdAt].filter(Boolean).join(" · ");
+        detail.append(title, meta); row.append(detail); $("task-event-list").append(row);
+      }
+      if (!events.items?.length) $("task-event-list").textContent = "No task events recorded.";
+    } catch (error) {
+      $("task-artifact-list").textContent = error.message;
+      $("task-event-list").textContent = error.message;
+    }
+    return;
+  }
   const notificationRead = event.target.closest("button[data-notification-read]");
   if (notificationRead) {
     const id = notificationRead.dataset.notificationRead;
@@ -1154,6 +1200,40 @@ $("bootstrap-button").addEventListener("click", async () => {
   } finally {
     button.disabled = false;
   }
+});
+$("close-task-detail").addEventListener("click", () => $("task-detail-dialog").close());
+$("task-artifact-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-task-artifact"); submit.disabled = true; $("task-artifact-error").textContent = "";
+  try {
+    const taskId = $("task-detail-id").value;
+    const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/artifacts`, {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ artifactType: "text", name: $("task-artifact-name").value.trim(), textContent: $("task-artifact-content").value, provenance: { source: "member-entered", createdAt: new Date().toISOString() } })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Task artifact could not be saved.");
+    $("task-artifact-form").reset();
+    setNotice("Task artifact saved", "The content hash and provenance metadata were recorded.", "success");
+    const [artifacts, events] = await Promise.all([api(`/api/tasks/${encodeURIComponent(taskId)}/artifacts`), api(`/api/tasks/${encodeURIComponent(taskId)}/events`)]);
+    $("task-artifact-list").replaceChildren();
+    for (const item of artifacts.items || []) {
+      const row = document.createElement("article"); row.className = "record-row";
+      const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.name;
+      const meta = document.createElement("small"); meta.textContent = `${item.artifactType} · SHA-256 ${item.contentSha256}`;
+      const content = document.createElement("p"); content.textContent = item.textContent || "";
+      detail.append(title, meta, content); row.append(detail); $("task-artifact-list").append(row);
+    }
+    $("task-event-list").replaceChildren();
+    for (const item of events.items || []) {
+      const row = document.createElement("article"); row.className = "record-row";
+      const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.eventType;
+      const meta = document.createElement("small"); meta.textContent = [item.fromStatus, item.toStatus, item.reason, item.createdAt].filter(Boolean).join(" · ");
+      detail.append(title, meta); row.append(detail); $("task-event-list").append(row);
+    }
+  } catch (error) { $("task-artifact-error").textContent = error.message; }
+  finally { submit.disabled = false; }
 });
 $("new-task-button").addEventListener("click", () => {
   $("task-form-error").textContent = "";
