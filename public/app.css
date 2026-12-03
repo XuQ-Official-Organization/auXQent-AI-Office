@@ -12,3 +12,16 @@
 .conversation-modal{width:min(680px,calc(100vw - 24px))}.conversation-messages{display:flex;flex-direction:column;gap:10px;max-height:min(48vh,480px);overflow:auto;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0c111a}.message-item{max-width:92%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#151c29;align-self:flex-start}.message-item.mine{align-self:flex-end;background:#172b35;border-color:#2b5962}.message-item small{display:block;color:var(--muted);font-size:10px;margin-bottom:5px}.message-item p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55;margin:0}.conversation-compose{display:grid;gap:8px}.conversation-compose textarea{width:100%;border:1px solid var(--line);border-radius:8px;background:#10151f;color:var(--text);font:inherit;font-size:12px;padding:11px;resize:vertical}
 
 .nav-badge{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;margin-left:auto;padding:0 5px;border-radius:999px;background:#8d3446;color:#fff;font-size:10px;font-weight:700;line-height:1}.nav-badge[hidden]{display:none}
+
+
+.stack-form{display:grid;gap:10px}
+.stack-form input,.stack-form textarea,.stack-form select{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:#10151f;color:var(--text);font:inherit;font-size:12px;padding:11px;outline:none}
+.stack-form input:focus,.stack-form textarea:focus,.stack-form select:focus{border-color:var(--accent)}
+.stack-form textarea{resize:vertical;min-height:76px}
+.form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.form-row>div{min-width:0;display:grid;gap:6px}
+.divider{border-top:1px solid var(--line);margin:8px 0}
+#central-agent-view h3{font-size:13px;margin:0}
+#central-plan-records .record-row{align-items:flex-start}
+#central-plan-records .record-actions{max-width:230px;justify-content:flex-end}
+@media(max-width:680px){.form-row{grid-template-columns:1fr}#central-plan-records .record-row{flex-direction:column}#central-plan-records .record-actions{max-width:none;justify-content:flex-start}}
