@@ -2212,7 +2212,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const title = typeof input.title === "string" ? input.title.trim() : "";
       const content = typeof input.content === "string" ? input.content.trim() : "";
       const category = typeof input.category === "string" ? input.category.trim() : "general";
-      const visibility = input.visibility === "private" ? "private" : input.visibility === "organization" ? "organization" : "";
+      const visibility = input.visibility === "private" ? "private" : input.visibility === "organization" ? "organization" : input.visibility === "project" ? "project" : "";
       const sourceUrl = typeof input.sourceUrl === "string" && input.sourceUrl.trim() ? input.sourceUrl.trim() : null;
       const sourceLabel = typeof input.sourceLabel === "string" && input.sourceLabel.trim() ? input.sourceLabel.trim() : null;
       if (!title || title.length > 200 || !content || content.length > 50_000 || !category || category.length > 80 || !visibility) {
@@ -2242,6 +2242,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
       }
       if (existing.visibility === "project" && existing.projectId && !(await projectAccessAllowed(env, member.organizationId, existing.projectId, member, "write"))) return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
+      const projectId = visibility === "project"
+        ? (typeof input.projectId === "string" && input.projectId.trim() ? input.projectId.trim() : existing.projectId)
+        : null;
+      if ((visibility === "project") !== Boolean(projectId)) return error("INVALID_PROJECT_VISIBILITY", "Project visibility requires an accessible project.", 400, requestId);
+      if (projectId) {
+        const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
+        if (!project || !(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have permission to save knowledge in this project.", 403, requestId);
+      }
       if (existing.revision !== expectedRevision) {
         return error("REVISION_CONFLICT", "The document changed since you opened it. Reload before editing.", 409, requestId);
       }
@@ -2257,11 +2265,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         ).bind(crypto.randomUUID(), member.id, documentId, member.organizationId, expectedRevision),
         env.DB.prepare(
           `UPDATE knowledge_documents
-              SET title = ?, content = ?, category = ?, visibility = ?, source_url = ?, source_label = ?,
+              SET project_id = ?, title = ?, content = ?, category = ?, visibility = ?, source_url = ?, source_label = ?,
                   updated_by = ?, revision = revision + 1,
                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE id = ? AND organization_id = ? AND revision = ?`
-        ).bind(title, content, category, visibility, sourceUrl, sourceLabel, member.id, documentId, member.organizationId, expectedRevision),
+        ).bind(projectId, title, content, category, visibility, sourceUrl, sourceLabel, member.id, documentId, member.organizationId, expectedRevision),
         env.DB.prepare(
           `INSERT INTO audit_events
             (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
@@ -2272,7 +2280,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (results[1]?.meta.changes !== 1) {
         return error("REVISION_CONFLICT", "The document changed before the update could be saved. Reload and retry.", 409, requestId);
       }
-      return json({ document: { id: documentId, title, content, category, visibility, sourceUrl, sourceLabel, revision: newRevision } }, 200, requestId);
+      return json({ document: { id: documentId, projectId, title, content, category, visibility, sourceUrl, sourceLabel, revision: newRevision } }, 200, requestId);
     }
 
     if (url.pathname === "/api/tasks" && request.method === "POST") {
