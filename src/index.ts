@@ -2147,10 +2147,16 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
                 created_at AS createdAt, updated_at AS updatedAt
            FROM knowledge_documents
           WHERE organization_id = ?
-            AND (visibility = 'organization' OR (visibility = 'private' AND created_by = ?))
+            AND (visibility = 'organization' OR (visibility = 'private' AND created_by = ?)
+                 OR (visibility = 'project' AND project_id IS NOT NULL AND (
+                   ? IN ('owner','admin')
+                   OR EXISTS (SELECT 1 FROM projects p WHERE p.id = knowledge_documents.project_id AND p.organization_id = knowledge_documents.organization_id AND p.owner_member_id = ?)
+                   OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = knowledge_documents.organization_id AND pm.project_id = knowledge_documents.project_id)
+                   OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = knowledge_documents.organization_id AND pm.project_id = knowledge_documents.project_id AND pm.member_id = ?)
+                 )))
             AND instr(lower(title || ' ' || content), lower(?)) > 0
           ORDER BY updated_at DESC LIMIT ?`
-      ).bind(member.organizationId, member.id, query, limit).all();
+      ).bind(member.organizationId, member.id, member.role, member.id, member.id, query, limit).all();
       return json({ items: result.results, query, limit }, 200, requestId);
     }
 
