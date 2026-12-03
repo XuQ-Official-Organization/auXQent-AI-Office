@@ -5,7 +5,7 @@ import { validateAutomationTrigger, validateCentralAgentPlan } from "./orchestra
 import { consumeMemberWriteLimit } from "./rate-limit";
 import { recoverExpiredTaskLeases, promoteDueRetries, type TaskQueueDatabase } from "./task-queue";
 import { scheduleDueAutomations, type AutomationSchedulerDatabase } from "./automation-scheduler";
-import { recoverExpiredAutomationRuns, type AutomationRunDatabase } from "./automation-runs";
+import { cancelPendingAutomationRun, recoverExpiredAutomationRuns, type AutomationRunDatabase } from "./automation-runs";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -2996,6 +2996,32 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json) VALUES (?, ?, 'member', ?, 'data.export.request', 'data_export_job', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, jobId, requestId, JSON.stringify({ format, includePrivate, approvalId, executionEnabled: false })),
       ]);
       return json({ job: { id: jobId, status: "pending", format, includePrivate, approvalId, executionEnabled: false } }, 201, requestId);
+    }
+
+    const automationRunCancelMatch = url.pathname.match(/^\/api\/automations\/([^/]+)\/runs\/([^/]+)\/cancel$/);
+    if (automationRunCancelMatch && request.method === "POST") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "automation.manage" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const automationId = decodeURIComponent(automationRunCancelMatch[1]!);
+      const runId = decodeURIComponent(automationRunCancelMatch[2]!);
+      if (!automationId || automationId.length > 128 || !runId || runId.length > 128) {
+        return error("INVALID_AUTOMATION_RUN_ID", "The automation or run identifier is invalid.", 400, requestId);
+      }
+      const run = await env.DB.prepare(
+        "SELECT id FROM automation_runs WHERE id = ? AND automation_id = ? AND organization_id = ? AND status = 'pending'"
+      ).bind(runId, automationId, member.organizationId).first<{ id: string }>();
+      if (!run) {
+        return error("PENDING_AUTOMATION_RUN_NOT_FOUND", "The pending run does not exist in this organization or has already started.", 404, requestId);
+      }
+      const cancelled = await cancelPendingAutomationRun(
+        env.DB as unknown as AutomationRunDatabase, member.organizationId, runId, member.id,
+      );
+      if (!cancelled) {
+        return error("AUTOMATION_RUN_CANCEL_CONFLICT", "The run could not be cancelled because its state changed.", 409, requestId);
+      }
+      return json({ run: { id: runId, automationId, status: "cancelled" } }, 200, requestId);
     }
 
     const automationRunsMatch = url.pathname.match(/^\/api\/automations\/([^/]+)\/runs$/);
