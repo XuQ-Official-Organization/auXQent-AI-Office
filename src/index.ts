@@ -497,7 +497,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       } catch {
         return error("PLAN_DATA_INVALID", "The stored plan data could not be read safely.", 500, requestId);
       }
-      return json({ plan: { id: plan.id, goal: plan.goal, ...((parsedPlan && typeof parsedPlan === "object") ? parsedPlan : {}),
+      return json({ plan: { id: plan.id, goal: plan.goal, ...((parsedPlan && typeof parsedPlan === "object" && !Array.isArray(parsedPlan)) ? parsedPlan : {}),
         dispatchOrder, status: plan.status, revision: plan.revision,
         createdAt: plan.createdAt, updatedAt: plan.updatedAt }, executionEnabled: false }, 200, requestId);
     }
@@ -530,7 +530,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("INVALID_BODY", "The plan update must contain valid JSON.", 400, requestId);
       }
       if (Object.keys(body).some(key => key !== "expectedRevision" && key !== "plan") ||
-          !Number.isInteger(body.expectedRevision) || body.expectedRevision !== existing.revision || body.plan === undefined) {
+          typeof body.expectedRevision !== "number" || !Number.isInteger(body.expectedRevision) || body.expectedRevision !== existing.revision || body.plan === undefined) {
         return error("REVISION_CONFLICT", "Provide the current expectedRevision and a replacement plan.", 409, requestId);
       }
       const agents = await env.DB.prepare(
