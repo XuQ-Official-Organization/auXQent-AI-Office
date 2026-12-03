@@ -932,6 +932,7 @@ $("data-list").addEventListener("click", async (event) => {
     $("task-detail-id").value = taskId || "";
     $("task-artifact-error").textContent = "";
     $("task-artifact-form").reset();
+    $("task-artifact-form").hidden = !["owner", "admin", "manager", "member"].includes(currentMember?.role);
     $("task-artifact-list").textContent = "Loading artifacts…";
     $("task-event-list").textContent = "Loading task history…";
     $("task-detail-title").textContent = "Task details";
