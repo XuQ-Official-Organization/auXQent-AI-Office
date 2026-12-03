@@ -85,6 +85,14 @@ function renderRecords(items, label) {
       revoke.textContent = "Revoke";
       row.append(revoke);
     }
+    if (activeView === "workforce" && item.id && ["owner", "admin"].includes(currentMember?.role)) {
+      const instructions = document.createElement("button");
+      instructions.type = "button";
+      instructions.className = "record-action";
+      instructions.dataset.agentInstructions = item.id;
+      instructions.textContent = "Instructions";
+      row.append(instructions);
+    }
     if (activeView === "messenger" && item.id) {
       const open = document.createElement("button");
       open.type = "button";
@@ -396,6 +404,34 @@ $("conversation-message-form").addEventListener("submit", async (event) => {
     submit.disabled = false;
   }
 });
+$("close-agent-instructions").addEventListener("click", () => $("agent-instructions-dialog").close());
+$("agent-instructions-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("save-agent-instructions");
+  submit.disabled = true;
+  $("agent-instructions-error").textContent = "";
+  try {
+    const agentId = $("agent-instructions-id").value;
+    const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/instructions`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        instructions: $("agent-instructions-text").value.trim(),
+        expectedUpdatedAt: $("agent-instructions-updated-at").value
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Agent instructions could not be saved.");
+    $("agent-instructions-updated-at").value = result.agent.updatedAt;
+    $("agent-instructions-dialog").close();
+    setNotice("Agent instructions saved", "A new revision was recorded. The agent remains inactive.", "success");
+    await openView("workforce");
+  } catch (error) {
+    $("agent-instructions-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 $("new-invitation-button").addEventListener("click", () => {
   $("invitation-form").reset();
   $("invitation-form-error").textContent = "";
@@ -689,6 +725,22 @@ $("data-list").addEventListener("click", async (event) => {
     $("conversation-dialog").showModal();
     try { await loadConversationMessages(); }
     catch (error) { $("conversation-messages").textContent = error.message; }
+    return;
+  }
+  const agentInstructionsButton = event.target.closest("button[data-agent-instructions]");
+  if (agentInstructionsButton) {
+    const agentId = agentInstructionsButton.dataset.agentInstructions;
+    $("agent-instructions-error").textContent = "";
+    try {
+      const data = await api(`/api/agents/${encodeURIComponent(agentId)}/instructions`);
+      $("agent-instructions-id").value = data.agent.id;
+      $("agent-instructions-updated-at").value = data.agent.updatedAt;
+      $("agent-instructions-title").textContent = `${data.agent.name} instructions`;
+      $("agent-instructions-text").value = data.agent.instructions || "";
+      $("agent-instructions-dialog").showModal();
+    } catch (error) {
+      setNotice("Agent instructions unavailable", error.message, "error");
+    }
     return;
   }
   const revokeInvitation = event.target.closest("button[data-invitation-revoke]");
