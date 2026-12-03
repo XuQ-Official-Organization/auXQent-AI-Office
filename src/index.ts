@@ -311,10 +311,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
     const tokenHash = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
     const invitation = await env.DB.prepare(
-      `SELECT id, organization_id AS organizationId, email, role, expires_at AS expiresAt
+      `SELECT id, organization_id AS organizationId, email, role, invited_by AS invitedBy, expires_at AS expiresAt
          FROM organization_invitations
         WHERE token_hash = ? AND status = 'pending' AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`
-    ).bind(tokenHash).first<{ id: string; organizationId: string; email: string; role: string; expiresAt: string }>();
+    ).bind(tokenHash).first<{ id: string; organizationId: string; email: string; role: string; invitedBy: string | null; expiresAt: string }>();
     if (!invitation) return error("INVITATION_INVALID_OR_EXPIRED", "The invitation is invalid, expired, or already used.", 404, requestId);
     if (identity.email.trim().toLowerCase() !== invitation.email.toLowerCase()) return error("INVITATION_EMAIL_MISMATCH", "Sign in with the email address to which this invitation was issued.", 403, requestId);
     const existing = await env.DB.prepare("SELECT id, status FROM members WHERE email = ? COLLATE NOCASE").bind(invitation.email).first<{ id: string; status: string }>();
@@ -342,6 +342,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         .bind(crypto.randomUUID(), invitation.organizationId, account.id, invitation.id, requestId, invitation.id, tokenHash),
     ]);
     if (result[0]?.meta.changes !== 1) return error("INVITATION_ALREADY_USED", "The invitation has already been accepted or revoked.", 409, requestId);
+    if (invitation.invitedBy && invitation.invitedBy !== account.id) {
+      await env.DB.prepare(`INSERT INTO notifications (id, organization_id, member_id, category, title, body, resource_type, resource_id)
+        VALUES (?, ?, ?, 'organization', 'Invitation accepted', ?, 'member', ?)`)
+        .bind(crypto.randomUUID(), invitation.organizationId, invitation.invitedBy, `${invitation.email} accepted your organization invitation.`, account.id).run();
+    }
     return json({ accepted: true, organizationId: invitation.organizationId, role: invitation.role }, 200, requestId);
   }
 
