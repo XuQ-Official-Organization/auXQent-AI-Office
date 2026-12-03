@@ -117,7 +117,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Secure authentication/session lifecycle
 - [ ] Server-side RBAC on every route
 - [ ] Tenant isolation tests — NOT VERIFIED; tenant predicates exist in routes but cross-tenant request tests are not yet implemented.
-- [ ] CSRF and rate limiting — IN PROGRESS; centralized same-origin Origin validation now runs before authentication for every POST/PUT/PATCH/DELETE API request, including future routes; global mutation-origin regression test passed CI run #512. Rate limiting remains unimplemented.
+- [ ] CSRF and rate limiting — IN PROGRESS; centralized same-origin Origin validation plus durable per-organization/member fixed-window limiting for authenticated POST/PUT/PATCH/DELETE routes (30 writes/minute) with fail-closed behavior and Retry-After response; migration 0003 and unit/API tests added. Unauthenticated invitation/bootstrap abuse controls, distributed edge-level throttling, and staging migration verification remain.
 - [ ] Input validation and output encoding
 - [ ] Security headers and CSP — IN PROGRESS; baseline CSP, frame, MIME-sniffing, referrer, permissions, cross-origin, and HSTS headers are applied to Worker responses and asserted in API boundary tests; CSP tuning and browser verification remain.
 - [ ] Secret handling and redaction
