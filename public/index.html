@@ -140,7 +140,7 @@
           <textarea id="automation-description" maxlength="4000" rows="3" placeholder="What should this automation eventually do?"></textarea>
           <label class="field-label" for="automation-trigger">Trigger type</label>
           <select id="automation-trigger"><option value="manual">Manual</option><option value="schedule">Schedule (paused)</option><option value="event">Event (paused)</option></select>
-          <p class="subtle-label">Definitions are saved paused. Only empty configs are accepted; no schedule or action will execute.</p>
+          <div id="automation-interval-field" hidden><label class="field-label" for="automation-interval">Repeat every (minutes)</label><input id="automation-interval" type="number" min="15" max="10080" step="1" value="60"><small class="subtle-label">Allowed range: 15 minutes to 7 days. The schedule is saved paused; no trigger or action will execute.</small></div><p class="subtle-label">Definitions are saved paused. Actions and automated execution are not enabled.</p>
           <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-automation-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-automation">Save paused automation</button></div>
           <p id="automation-form-error" class="form-error" role="alert"></p>
         </form>
