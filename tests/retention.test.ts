@@ -35,10 +35,10 @@ describe("bounded retention cleanup", () => {
   });
 
   it("does not query or delete records for inactive organizations", async () => {
-    const all = vi.fn(async <T>() => ({ results: [] as T[] }));
+    const all = vi.fn();
     const batch = vi.fn();
     const db: RetentionDatabase = {
-      prepare(sql) { return { bind() { return this; }, all }; },
+      prepare(sql) { return { bind() { return this; }, all: async <T>() => { all(); return { results: [] as T[] }; } }; },
       batch,
     };
     await expect(purgeExpiredRetentionData(db, "org-inactive")).resolves.toEqual({
