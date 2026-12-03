@@ -1939,6 +1939,17 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ artifact: { id, taskId, artifactType, name, contentSha256, createdById: member.id } }, 201, requestId);
     }
 
+    const taskAttemptsMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/attempts$/);
+    if (taskAttemptsMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = taskAttemptsMatch[1]!;
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member, "read"))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project task.", 403, requestId);
+      const result = await env.DB.prepare("SELECT id, attempt_number AS attemptNumber, worker_id AS workerId, status, started_at AS startedAt, heartbeat_at AS heartbeatAt, finished_at AS finishedAt, error_code AS errorCode, error_message AS errorMessage FROM task_attempts WHERE organization_id = ? AND task_id = ? ORDER BY attempt_number DESC LIMIT 50").bind(member.organizationId, taskId).all();
+      return json({ taskId, attempts: result.results }, 200, requestId);
+    }
     const taskEventsMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/events$/);
     if (taskEventsMatch && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
