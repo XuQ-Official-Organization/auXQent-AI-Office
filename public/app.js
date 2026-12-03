@@ -498,12 +498,7 @@ async function loadOverview() {
 async function openView(viewName) {
   activeView = viewName;
   const config = sectionConfig[viewName] || sectionConfig.overview;
-  document.addEventListener("click", (event) => {
-  const shortcut = event.target.closest("[data-office-go]");
-  if (shortcut?.dataset.officeGo) openView(shortcut.dataset.officeGo);
-});
-
-document.querySelectorAll(".nav-item").forEach((button) => {
+  document.querySelectorAll(".nav-item").forEach((button) => {
     button.classList.toggle("active", button.dataset.view === viewName);
   });
   document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
@@ -619,6 +614,11 @@ async function refresh() {
     setNotice("Sign-in or workspace setup required", error.message, "error");
   }
 }
+
+document.addEventListener("click", (event) => {
+  const shortcut = event.target.closest("[data-office-go]");
+  if (shortcut?.dataset.officeGo) openView(shortcut.dataset.officeGo);
+});
 
 document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
