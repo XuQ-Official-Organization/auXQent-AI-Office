@@ -788,6 +788,42 @@ describe("HTTP API boundary", () => {
     expect(batches[0]![1]).toContain("automation.run.cancelled");
   });
 
+  it("does not disclose or cancel a run outside the tenant or already started", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() {
+            if (sql.includes("api_rate_limits")) return { requestCount: 1 };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { throw new Error("A run that failed the tenant/pending lookup must not be mutated."); },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/automations/foreign-automation/runs/foreign-run/cancel", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test" },
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(404);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("PENDING_AUTOMATION_RUN_NOT_FOUND");
+    const lookup = statements.find(item => item.sql.includes("SELECT id FROM automation_runs"));
+    expect(lookup).toBeDefined();
+    expect(lookup!.sql).toContain("automation_id = ?");
+    expect(lookup!.sql).toContain("organization_id = ?");
+    expect(lookup!.sql).toContain("status = 'pending'");
+    expect(lookup!.values).toContain("org-1");
+  });
+
   it("creates a tenant-scoped export request and a pending owner approval without executing it", async () => {
     const batches: string[][] = [];
     const database = {
