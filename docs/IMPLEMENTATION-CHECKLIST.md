@@ -147,6 +147,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 ## Current verified status
 
 - [x] Repository identity and isolated working branch verified.
+- [x] Automated UI integrity validation runs in GitHub Actions; CI run #448 (push) and #449 (pull request) passed for commit `6211e1d7`, including TypeScript, browser JavaScript syntax, duplicate/missing HTML ID checks, SQLite migration validation, and unit tests.
 - [x] CI migration validator runs every SQL migration against ephemeral SQLite and checks the operational schema.
 - [x] Pure orchestration primitives for dependency graph validation/order, bounded retry backoff, lease expiry, and quota guards have unit tests.
 - [x] Tenant-scoped milestone list/create/status-update APIs and project milestone UI.
