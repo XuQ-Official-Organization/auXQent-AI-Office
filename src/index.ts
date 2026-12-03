@@ -2,6 +2,7 @@ import { requireMember, verifyAccessIdentity, AuthError } from "./auth";
 import type { Env, ApiErrorBody, AuthenticatedMember } from "./types";
 import { evaluatePolicy, approvalGatedActions } from "./policy";
 import { validateAutomationTrigger } from "./orchestration";
+import { consumeMemberWriteLimit } from "./rate-limit";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -452,6 +453,22 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return error(cause.code, cause.message, status, requestId);
     }
     return error("AUTH_ERROR", "Authentication could not be completed.", 503, requestId);
+  }
+
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+    try {
+      const rate = await consumeMemberWriteLimit(env.DB, member.organizationId, member.id);
+      if (!rate.allowed) {
+        const limited = error("RATE_LIMITED", "Too many state-changing requests. Wait before retrying.", 429, requestId);
+        const headers = new Headers(limited.headers);
+        headers.set("retry-after", String(rate.retryAfterSeconds));
+        return new Response(limited.body, { status: limited.status, headers });
+      }
+    } catch {
+      // Fail closed: mutation APIs are unavailable if their durable abuse-control
+      // store cannot be checked. Apply migration 0003 before enabling this release.
+      return error("RATE_LIMIT_UNAVAILABLE", "The request safety limit could not be verified. Try again later.", 503, requestId);
+    }
   }
 
   try {
