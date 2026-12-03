@@ -94,6 +94,7 @@ export async function claimNextAutomationRun(
       .bind(attemptId, organizationId, organizationId, leaseToken, auditId, organizationId),
     db.prepare(`UPDATE automation_runs
       SET status = 'pending', attempt_count = CASE WHEN attempt_count > 0 THEN attempt_count - 1 ELSE 0 END,
+          started_at = CASE WHEN attempt_count = 1 THEN NULL ELSE started_at END,
           lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL, heartbeat_at = NULL
       WHERE organization_id = ? AND lease_token = ? AND status = 'running'
         AND (NOT EXISTS (SELECT 1 FROM automation_run_attempts WHERE id = ? AND organization_id = ?)
