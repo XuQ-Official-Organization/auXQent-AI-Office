@@ -155,6 +155,34 @@ describe("HTTP API boundary", () => {
     }
   });
 
+  it("denies direct task artifact access when the member is not in the project", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("SELECT CASE")) return { allowed: 0 };
+            return { id: "task-1" };
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/tasks/task-1/artifacts"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("PROJECT_ACCESS_DENIED");
+    expect(statements.some((sql) => sql.includes("project_members"))).toBe(true);
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
