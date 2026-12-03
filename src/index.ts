@@ -2128,7 +2128,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
            VALUES (?, ?, 'member', ?, 'knowledge.create', 'knowledge_document', ?, 'allowed', ?, ?)`
         ).bind(crypto.randomUUID(), member.organizationId, member.id, documentId, requestId, JSON.stringify({ visibility, category })),
       ]);
-      return json({ document: { id: documentId, title, content, category, visibility, sourceUrl, sourceLabel, revision: 1 } }, 201, requestId);
+      return json({ document: { id: documentId, projectId, title, content, category, visibility, sourceUrl, sourceLabel, revision: 1 } }, 201, requestId);
     }
 
     if (url.pathname === "/api/knowledge/search" && request.method === "GET") {
