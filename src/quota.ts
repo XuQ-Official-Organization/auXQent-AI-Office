@@ -54,3 +54,35 @@ export async function reserveDailyRequest(
     organizationId, providerKey, modelKey, usageDay, hardLimit,
   ).first<DailyQuotaReservation>();
 }
+
+
+export async function recordDailyUsageUnits(
+  db: QuotaDatabase,
+  organizationId: string,
+  providerKey: string,
+  modelKey: string,
+  inputUnits: number,
+  outputUnits: number,
+  now: Date = new Date(),
+): Promise<boolean> {
+  if (!organizationId || !providerKey || !modelKey ||
+      organizationId.length > 128 || providerKey.length > 64 || modelKey.length > 160) {
+    throw new Error("Quota identity is invalid.");
+  }
+  if (!Number.isSafeInteger(inputUnits) || inputUnits < 0 ||
+      !Number.isSafeInteger(outputUnits) || outputUnits < 0 ||
+      inputUnits + outputUnits <= 0) {
+    throw new Error("Usage units must be non-negative safe integers with a positive total.");
+  }
+  if (!Number.isFinite(now.getTime())) throw new Error("Quota date is invalid.");
+
+  const usageDay = now.toISOString().slice(0, 10);
+  const result = await db.prepare(
+    "UPDATE ai_quota_daily SET input_units = input_units + ?, output_units = output_units + ?, " +
+    "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
+    "WHERE organization_id = ? AND provider_key = ? AND model_key = ? AND usage_day = ? " +
+    "AND request_count > 0 RETURNING organization_id"
+  ).bind(inputUnits, outputUnits, organizationId, providerKey, modelKey, usageDay)
+    .first<{ organizationId: string }>();
+  return result !== null;
+}
