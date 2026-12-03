@@ -267,3 +267,35 @@ export async function recoverExpiredAutomationRuns(
   ]);
   return results[1]?.results?.length ?? 0;
 }
+
+/** Cancel a pending run before any worker has claimed it. */
+export async function cancelPendingAutomationRun(
+  db: AutomationRunDatabase,
+  organizationId: string,
+  runId: string,
+  actorId: string,
+  now = new Date().toISOString(),
+): Promise<boolean> {
+  if (!organizationId || organizationId.length > 128 || !runId || runId.length > 128 ||
+      !actorId || actorId.length > 128 || !Number.isFinite(Date.parse(now))) {
+    throw new Error("Automation run cancellation input is invalid.");
+  }
+  const results = await db.batch([
+    db.prepare(`UPDATE automation_runs
+      SET status = 'cancelled', finished_at = ?, available_at = NULL
+      WHERE organization_id = ? AND id = ? AND status = 'pending'
+      RETURNING id`)
+      .bind(now, organizationId, runId),
+    db.prepare(`INSERT INTO audit_events
+      (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+       outcome, correlation_id, metadata_json)
+      SELECT lower(hex(randomblob(16))), organization_id, 'member', ?,
+             'automation.run.cancelled', 'automation_run', id,
+             'allowed', id, '{}'
+        FROM automation_runs
+       WHERE organization_id = ? AND id = ? AND status = 'cancelled'
+         AND finished_at = ? AND changes() = 1`)
+      .bind(actorId, organizationId, runId, now),
+  ]);
+  return (results[0]?.results?.length ?? 0) === 1 && results[1]?.meta?.changes === 1;
+}
