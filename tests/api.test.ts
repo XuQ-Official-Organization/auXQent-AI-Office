@@ -473,4 +473,66 @@ describe("HTTP API boundary", () => {
     );
     expect(response.status).toBe(503);
   });
+
+  it("returns tenant-scoped task attempt history to authorized project readers", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const attempts = [{ id: "attempt-1", attemptNumber: 1, status: "failed", errorCode: "TEST_FAILURE" }];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() { return { id: "task-1" }; },
+          async all() { return { results: attempts }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/tasks/task-1/attempts"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { taskId: string; attempts: typeof attempts };
+    expect(body.taskId).toBe("task-1");
+    expect(body.attempts).toEqual(attempts);
+    expect(statements).toHaveLength(2);
+    expect(statements[0]!.sql).toContain("organization_id = ?");
+    expect(statements[0]!.values).toEqual(["task-1", "org-1"]);
+    expect(statements[1]!.sql).toContain("organization_id = ? AND task_id = ?");
+    expect(statements[1]!.values).toEqual(["org-1", "task-1"]);
+  });
+
+  it("denies task attempt history for members outside the linked project", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("SELECT CASE")) return { allowed: 0 };
+            return { id: "task-1" };
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/tasks/task-1/attempts"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("PROJECT_ACCESS_DENIED");
+    expect(statements.some((sql) => sql.includes("project_members"))).toBe(true);
+  });
+
 });
