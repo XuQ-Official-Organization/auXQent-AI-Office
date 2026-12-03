@@ -57,6 +57,7 @@ describe("automation run lease lifecycle", () => {
     await expect(heartbeatAutomationRun(db, "org-1", "lease-1", "2026-12-03T10:00:00.000Z")).resolves.toBe(true);
     expect(statements[0]).toContain("lease_expires_at > ?");
     expect(statements[1]).toContain("automation_run_attempts");
+    expect(statements[1]).toContain("changes() = 1");
   });
 
   it("completes only the current live lease", async () => {
@@ -68,7 +69,34 @@ describe("automation run lease lifecycle", () => {
     await expect(completeAutomationRun(db, "org-1", "lease-1", "Finished", "2026-12-03T10:00:10.000Z")).resolves.toBe(true);
     expect(statements[0]).toContain("status = 'succeeded'");
     expect(statements[1]).toContain("lease_token = NULL");
+    expect(statements[1]).toContain("changes() = 1");
     expect(statements[1]).toContain("lease_expires_at > ?");
+    expect(statements[1]).toContain("changes() = 1");
+  });
+
+  it("fails closed when the attempt transition does not match the live run", async () => {
+    const completeDb: AutomationRunDatabase = {
+      prepare: () => ({ bind() { return this; } }),
+      batch: vi.fn(async () => [
+        { meta: { changes: 1 } },
+        { results: [{ id: "run-1" }], meta: { changes: 0 } },
+      ]),
+    };
+    await expect(completeAutomationRun(
+      completeDb, "org-1", "lease-1", "Finished", "2026-12-03T10:00:10.000Z",
+    )).resolves.toBe(false);
+
+    const failDb: AutomationRunDatabase = {
+      prepare: () => ({ bind() { return this; } }),
+      batch: vi.fn(async () => [
+        { meta: { changes: 1 } },
+        { results: [{ status: "pending" }], meta: { changes: 0 } },
+      ]),
+    };
+    await expect(failAutomationRun(
+      failDb, "org-1", "lease-1", "ACTION_TIMEOUT", "Timed out",
+      "2026-12-03T10:00:00.000Z", 30,
+    )).resolves.toBeNull();
   });
 
   it("cancels only pending runs and writes an audit event", async () => {
