@@ -43,7 +43,7 @@ async function executeArtifactAction(
   const contentHash = toHex(await crypto.subtle.digest(
     "SHA-256", new TextEncoder().encode(action.payload.content),
   ));
-  const executionKey = `${task.id}:${task.attemptCount}`;
+  const executionKey = task.id;
   const artifactId = crypto.randomUUID();
   const provenance = JSON.stringify({
     source: "typed_task_action",
