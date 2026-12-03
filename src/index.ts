@@ -1748,6 +1748,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const taskId = taskAssignMatch[1]!;
       const task = await env.DB.prepare("SELECT status FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ status: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       if (task.status !== "draft") return error("TASK_NOT_EDITABLE", "Tasks can be assigned only while in draft status.", 409, requestId);
       if (agentId) {
         const agent = await env.DB.prepare("SELECT id FROM agents WHERE id = ? AND organization_id = ?").bind(agentId, member.organizationId).first<{ id: string }>();
@@ -1771,6 +1772,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const taskId = taskDependenciesMatch[1]!;
       const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       const result = await env.DB.prepare(`SELECT t.id, t.title, t.status, td.depends_on_task_id AS dependsOnTaskId
         FROM task_dependencies td JOIN tasks t ON t.id = td.depends_on_task_id AND t.organization_id = ?
         WHERE td.task_id = ? ORDER BY t.created_at`).bind(member.organizationId, taskId).all();
@@ -1791,6 +1793,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const taskId = taskDependenciesMatch[1]!;
       const task = await env.DB.prepare("SELECT id, project_id AS projectId, status FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string; projectId: string | null; status: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       if (task.status !== "draft") return error("TASK_NOT_EDITABLE", "Dependencies can be changed only while the task is in draft status.", 409, requestId);
       const placeholders = dependencyIds.map(() => "?").join(",");
       const targets = await env.DB.prepare(`SELECT id, project_id AS projectId FROM tasks WHERE organization_id = ? AND id IN (${placeholders})`)
@@ -1822,6 +1825,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const dependencyId = removeTaskDependencyMatch[2]!;
       const task = await env.DB.prepare("SELECT status FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ status: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       if (task.status !== "draft") return error("TASK_NOT_EDITABLE", "Dependencies can be changed only while the task is in draft status.", 409, requestId);
       const result = await env.DB.prepare("DELETE FROM task_dependencies WHERE task_id = ? AND depends_on_task_id = ? AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND organization_id = ?)")
         .bind(taskId, dependencyId, dependencyId, member.organizationId).run();
@@ -1842,6 +1846,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const taskId = taskArtifactsMatch[1]!;
       const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       const result = await env.DB.prepare(`SELECT id, artifact_type AS artifactType, name, text_content AS textContent,
         content_sha256 AS contentSha256, provenance_json AS provenance, created_by_type AS createdByType,
         created_by_id AS createdById, created_at AS createdAt FROM task_artifacts
@@ -1869,6 +1874,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const taskId = taskArtifactsMatch[1]!;
       const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(textContent));
       const contentSha256 = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
       const id = crypto.randomUUID();
@@ -1890,6 +1896,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const taskId = taskEventsMatch[1]!;
       const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       const result = await env.DB.prepare(`SELECT id, actor_type AS actorType, actor_id AS actorId, event_type AS eventType,
         from_status AS fromStatus, to_status AS toStatus, reason, correlation_id AS correlationId, created_at AS createdAt
         FROM task_events WHERE organization_id = ? AND task_id = ? ORDER BY created_at ASC LIMIT 200`).bind(member.organizationId, taskId).all();
@@ -1912,6 +1919,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         "SELECT id, created_by AS createdBy, status FROM tasks WHERE id = ? AND organization_id = ?"
       ).bind(taskId, member.organizationId).first<{ id: string; createdBy: string | null; status: string }>();
       if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (!(await taskProjectAccessAllowed(env, member.organizationId, taskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this task's project.", 403, requestId);
       const canCancelAny = ["owner", "admin", "manager"].includes(member.role);
       if (!canCancelAny && task.createdBy !== member.id) {
         return error("TASK_ACCESS_DENIED", "You may cancel only tasks you created.", 403, requestId);
@@ -2407,6 +2415,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           "SELECT id FROM tasks WHERE id = ? AND organization_id = ?"
         ).bind(sourceTaskId, member.organizationId).first<{ id: string }>();
         if (!task) return error("SOURCE_TASK_NOT_FOUND", "The source task does not exist in this organization.", 404, requestId);
+        if (!(await taskProjectAccessAllowed(env, member.organizationId, sourceTaskId, member.id))) return error("PROJECT_ACCESS_DENIED", "You do not have access to the source task's project.", 403, requestId);
       }
       await env.DB.batch([
         env.DB.prepare(
