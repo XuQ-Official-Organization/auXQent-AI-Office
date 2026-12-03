@@ -891,7 +891,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const approvalId = approvalDecisionMatch[1];
       if (!approvalId) return error("INVALID_APPROVAL_ID", "The approval request ID is invalid.", 400, requestId);
       const approval = await env.DB.prepare(
-        "SELECT id, action_type AS actionType, status FROM approval_requests WHERE id = ? AND organization_id = ?"
+        "SELECT id, action_type AS actionType, target_type AS targetType, target_id AS targetId, status FROM approval_requests WHERE id = ? AND organization_id = ?"
       ).bind(approvalId, member.organizationId).first<{ id: string; actionType: string; targetType: string; targetId: string; status: string }>();
       if (!approval) return error("APPROVAL_NOT_FOUND", "The approval request was not found.", 404, requestId);
       if (approval.status !== "pending") {
