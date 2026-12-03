@@ -41,7 +41,8 @@ if "revision" not in project_columns:
 task_columns = {
     row[1] for row in connection.execute("PRAGMA table_info(tasks)")
 }
-for column in ("idempotency_key", "request_hash", "lease_owner", "lease_expires_at"):
+for column in ("idempotency_key", "request_hash", "lease_owner", "lease_expires_at",
+               "action_type", "action_payload_json", "action_schema_version"):
     if column not in task_columns:
         raise SystemExit(f"tasks.{column} is missing")
 
