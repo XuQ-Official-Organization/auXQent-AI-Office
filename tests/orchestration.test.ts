@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSpendQuota, isLeaseExpired, retryDelayMs, validateAutomationTrigger, validateTaskPlan } from "../src/orchestration";
+import { canSpendQuota, isLeaseExpired, retryDelayMs, validateAutomationTrigger, validateCentralAgentPlan, validateTaskPlan } from "../src/orchestration";
 
 describe("task orchestration primitives", () => {
   it("orders tasks after all dependencies", () => {
@@ -78,5 +78,44 @@ describe("automation trigger validation", () => {
     expect(validateAutomationTrigger("event", {}).valid).toBe(true);
     expect(validateAutomationTrigger("event", { event: "task.created" }).valid).toBe(false);
     expect(validateAutomationTrigger("unknown", {}).valid).toBe(false);
+  });
+});
+
+describe("Central Agent structured plan validation", () => {
+  const validPlan = {
+    goal: "Prepare the quarterly workspace report",
+    tasks: [
+      { id: "collect", title: "Collect metrics", description: "Gather approved workspace metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" },
+      { id: "write", title: "Write report", description: "Summarize the collected metrics.", dependsOn: ["collect"], priority: 4, assignedAgentId: null },
+    ],
+  };
+
+  it("accepts a bounded plan and returns dependency-first dispatch order", () => {
+    const result = validateCentralAgentPlan(validPlan, ["agent-analytics"]);
+    expect(result.valid).toBe(true);
+    expect(result.goal).toBe(validPlan.goal);
+    expect(result.dispatchOrder).toEqual(["collect", "write"]);
+  });
+
+  it("rejects unknown fields and unavailable agent assignments", () => {
+    expect(validateCentralAgentPlan({ ...validPlan, executeNow: true }, ["agent-analytics"]).valid).toBe(false);
+    const badAgent = structuredClone(validPlan);
+    badAgent.tasks[0]!.assignedAgentId = "agent-not-registered";
+    expect(validateCentralAgentPlan(badAgent, ["agent-analytics"]).errors)
+      .toContain("Task collect references an unavailable agent");
+  });
+
+  it("rejects cycles, empty goals, oversized descriptions, and hidden task fields", () => {
+    const cyclic = structuredClone(validPlan);
+    cyclic.tasks[0]!.dependsOn = ["write"];
+    expect(validateCentralAgentPlan(cyclic, ["agent-analytics"]).errors)
+      .toContain("Task dependency cycle detected");
+    expect(validateCentralAgentPlan({ goal: "no", tasks: validPlan.tasks }, ["agent-analytics"]).valid).toBe(false);
+    const longDescription = structuredClone(validPlan);
+    longDescription.tasks[0]!.description = "x".repeat(4_001);
+    expect(validateCentralAgentPlan(longDescription, ["agent-analytics"]).valid).toBe(false);
+    const hiddenField = structuredClone(validPlan) as typeof validPlan & { toolPayload?: unknown };
+    (hiddenField.tasks[0] as Record<string, unknown>).toolPayload = { command: "execute" };
+    expect(validateCentralAgentPlan(hiddenField, ["agent-analytics"]).valid).toBe(false);
   });
 });
