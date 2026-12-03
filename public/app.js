@@ -11,6 +11,8 @@ const sectionConfig = {
   monitoring: { title: "Monitoring", subtitle: "Database reachability, failed tasks, expired leases, and incidents.", endpoint: "/api/monitoring", label: "Health checks" },
   security: { title: "Security & Audit", subtitle: "Organization-scoped audit events and security evidence.", endpoint: "/api/audit", label: "Audit events" },
   incidents: { title: "Incidents", subtitle: "Track, acknowledge, and resolve workspace incidents.", endpoint: "/api/incidents", label: "Incidents" },
+  providers: { title: "AI Providers", subtitle: "Registered provider/model eligibility and quota usage. Execution remains disabled.", endpoint: "/api/providers", label: "Providers" },
+  mcp: { title: "MCP Registry", subtitle: "Registered MCP servers and tools. External execution remains disabled.", endpoint: "/api/mcp", label: "MCP servers" },
   administration: { title: "Administration", subtitle: "Organization access and member invitations.", endpoint: "/api/invitations", label: "Invitations" }
 };
 
@@ -68,20 +70,22 @@ function renderRecords(items, label) {
     row.className = "record-row";
     const main = document.createElement("div");
     const title = document.createElement("strong");
-    title.textContent = item.summary || item.name || item.title || item.email || item.metric || item.action || item.display_name || "Untitled record";
+    title.textContent = item.summary || item.name || item.title || item.email || item.metric || item.action || item.displayName || item.display_name || item.serverName || item.providerKey || "Untitled record";
     const meta = document.createElement("small");
     meta.textContent = item.action_type
       ? `${item.action_type} · ${item.risk_level || "risk pending"}`
       : item.decision || item.lesson || item.description || item.purpose || item.category || item.createdAt || item.created_at || "";
     if (item.rationale) meta.textContent += ` · Rationale: ${item.rationale}`;
     if (activeView === "security") meta.textContent = [item.outcome, item.actorType, item.actorId, item.createdAt].filter(Boolean).join(" · ");
+    if (activeView === "providers") meta.textContent = [item.providerKey, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified", item.maxOutputTokens ? `Max output: ${item.maxOutputTokens}` : ""].filter(Boolean).join(" · ");
+    if (activeView === "mcp") meta.textContent = [item.endpoint, item.serverName, item.toolKey, item.requiresApproval ? "Approval required" : ""].filter(Boolean).join(" · ");
     if (activeView === "incidents") meta.textContent = [item.severity, item.source, item.createdAt].filter(Boolean).join(" · ");
     if (item.metric) meta.textContent = [item.status ? `Status: ${item.status}` : "", item.total !== undefined ? `Total: ${item.total}` : "", item.active !== undefined ? `Active: ${item.active}` : "", item.open !== undefined ? `Open: ${item.open}` : "", item.failed !== undefined ? `Failed: ${item.failed}` : "", item.pending !== undefined ? `Pending: ${item.pending}` : "", item.count !== null && item.count !== undefined ? `Count: ${item.count}` : ""].filter(Boolean).join(" · ");
     if (activeView === "administration" && item.role) meta.textContent = `Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
     main.append(title, meta);
     const status = document.createElement("span");
     status.className = "record-status";
-    status.textContent = item.status || "Registered";
+    status.textContent = item.status || (item.enabled === 1 ? "Enabled" : item.enabled === 0 ? "Disabled" : "Registered");
     row.append(main, status);
     if (activeView === "incidents" && item.id && item.status !== "resolved" && ["owner", "admin"].includes(currentMember?.role)) {
       const actions = document.createElement("div");
