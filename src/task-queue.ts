@@ -3,6 +3,10 @@ export interface TaskQueueRow {
   organizationId: string;
   title: string;
   description: string;
+  actionType: "artifact.create_text";
+  actionPayloadJson: string;
+  actionSchemaVersion: number;
+  assignedAgentId: string;
   priority: number;
   attemptCount: number;
   maxAttempts: number;
@@ -62,7 +66,14 @@ export async function claimNextTask(
         JOIN organizations o ON o.id = t.organization_id AND o.status = 'active'
         WHERE t.organization_id = ?
           AND t.status = 'queued'
-          AND (t.assigned_agent_id IS NULL OR EXISTS (
+          AND t.action_type = 'artifact.create_text'
+          AND t.action_schema_version = 1
+          AND t.assigned_agent_id IS NOT NULL
+          AND EXISTS (SELECT 1 FROM agent_capabilities capability
+            WHERE capability.organization_id = t.organization_id
+              AND capability.agent_id = t.assigned_agent_id
+              AND capability.capability = 'task.artifact.create_text')
+          AND EXISTS (
             SELECT 1 FROM agents assigned_agent
             WHERE assigned_agent.id = t.assigned_agent_id
               AND assigned_agent.organization_id = t.organization_id
@@ -85,7 +96,9 @@ export async function claimNextTask(
         AND organization_id = ?
         AND status = 'queued'
       RETURNING id, organization_id AS organizationId, title, description,
-                priority, attempt_count AS attemptCount,
+                action_type AS actionType, action_payload_json AS actionPayloadJson,
+                action_schema_version AS actionSchemaVersion,
+                assigned_agent_id AS assignedAgentId, priority, attempt_count AS attemptCount,
                 max_attempts AS maxAttempts, lease_expires_at AS leaseExpiresAt,
                 lease_owner AS leaseToken`)
       .bind(leaseToken, leaseExpiresAt, now, now, organizationId, now, organizationId),
