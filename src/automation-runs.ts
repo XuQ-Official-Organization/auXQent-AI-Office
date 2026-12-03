@@ -82,14 +82,31 @@ export async function claimNextAutomationRun(
       SELECT ?, organization_id, 'system', ?, 'automation.run.claimed',
              'automation_run', id, 'allowed', id, ?
         FROM automation_runs
-       WHERE organization_id = ? AND lease_token = ? AND status = 'running'`)
-      .bind(auditId, workerId, JSON.stringify({ leaseExpiresAt, executionEnabled: false }), organizationId, leaseToken),
+       WHERE organization_id = ? AND lease_token = ? AND status = 'running'
+         AND changes() = 1
+         AND EXISTS (SELECT 1 FROM automation_run_attempts WHERE id = ? AND organization_id = ?)`)
+      .bind(auditId, workerId, JSON.stringify({ leaseExpiresAt, executionEnabled: false }), organizationId, leaseToken, attemptId, organizationId),
+    db.prepare(`DELETE FROM automation_run_attempts
+      WHERE id = ? AND organization_id = ?
+        AND run_id = (SELECT id FROM automation_runs WHERE organization_id = ? AND lease_token = ?)
+        AND NOT EXISTS (SELECT 1 FROM audit_events WHERE id = ? AND organization_id = ?
+          AND action = 'automation.run.claimed' AND target_type = 'automation_run')`)
+      .bind(attemptId, organizationId, organizationId, leaseToken, auditId, organizationId),
+    db.prepare(`UPDATE automation_runs
+      SET status = 'pending', attempt_count = CASE WHEN attempt_count > 0 THEN attempt_count - 1 ELSE 0 END,
+          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL, heartbeat_at = NULL
+      WHERE organization_id = ? AND lease_token = ? AND status = 'running'
+        AND (NOT EXISTS (SELECT 1 FROM automation_run_attempts WHERE id = ? AND organization_id = ?)
+          OR NOT EXISTS (SELECT 1 FROM audit_events WHERE id = ? AND organization_id = ?
+            AND action = 'automation.run.claimed' AND target_type = 'automation_run'))
+      RETURNING id`)
+      .bind(organizationId, leaseToken, attemptId, organizationId, auditId, organizationId),
   ]);
 
   const claimed = results[0]?.results?.[0] as AutomationRunRow | undefined;
   if (!claimed) return null;
   if (results[1]?.meta?.changes !== 1 || results[2]?.meta?.changes !== 1) {
-    throw new Error("Automation run claim transaction was incomplete.");
+    throw new Error("Automation run claim transaction was incomplete and has been rolled back.");
   }
   return claimed;
 }
