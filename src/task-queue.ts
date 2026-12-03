@@ -15,7 +15,7 @@ interface QueueStatement {
 }
 
 interface QueueBatchResult {
-  results?: TaskQueueRow[];
+  results?: unknown[];
   meta?: { changes?: number };
 }
 
@@ -98,6 +98,114 @@ export async function claimNextTask(
       .bind(eventId, workerId, JSON.stringify({ leaseExpiresAt }), organizationId, leaseToken, leaseExpiresAt),
   ]);
 
-  const claimed = results[0]?.results?.[0];
+  const claimed = results[0]?.results?.[0] as TaskQueueRow | undefined;
   return claimed ?? null;
+}
+
+
+/** Extend an active lease only while its unexpired, unique token still owns it. */
+export async function heartbeatTaskLease(
+  db: TaskQueueDatabase,
+  organizationId: string,
+  leaseToken: string,
+  now: string = new Date().toISOString(),
+  leaseSeconds = 60,
+): Promise<boolean> {
+  if (!organizationId || organizationId.length > 128 || !leaseToken || leaseToken.length > 128) {
+    throw new Error("Task lease identity is invalid.");
+  }
+  const nowMs = Date.parse(now);
+  if (!Number.isFinite(nowMs) || !Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 3_600) {
+    throw new Error("Task lease time or duration is invalid.");
+  }
+  const leaseExpiresAt = new Date(nowMs + leaseSeconds * 1_000).toISOString();
+  const results = await db.batch([
+    db.prepare(`UPDATE tasks
+      SET lease_expires_at = ?, updated_at = ?
+      WHERE organization_id = ? AND lease_owner = ?
+        AND status IN ('leased','running') AND lease_expires_at > ?
+      RETURNING id`)
+      .bind(leaseExpiresAt, now, organizationId, leaseToken, now),
+    db.prepare(`UPDATE task_attempts
+      SET heartbeat_at = ?
+      WHERE organization_id = ?
+        AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND lease_owner = ? AND lease_expires_at = ?)
+        AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ? AND lease_expires_at = ?)
+        AND status IN ('leased','running')`)
+      .bind(now, organizationId, organizationId, leaseToken, leaseExpiresAt, organizationId, leaseToken, leaseExpiresAt),
+  ]);
+  return (results[0]?.results?.length ?? 0) === 1;
+}
+
+/** Move a claimed task into running state without permitting stale lease owners. */
+export async function startClaimedTask(
+  db: TaskQueueDatabase,
+  organizationId: string,
+  leaseToken: string,
+  now: string = new Date().toISOString(),
+): Promise<boolean> {
+  if (!organizationId || organizationId.length > 128 || !leaseToken || leaseToken.length > 128 || !Number.isFinite(Date.parse(now))) {
+    throw new Error("Task start identity or timestamp is invalid.");
+  }
+  const eventId = crypto.randomUUID();
+  const results = await db.batch([
+    db.prepare(`UPDATE tasks
+      SET status = 'running', updated_at = ?
+      WHERE organization_id = ? AND lease_owner = ?
+        AND status = 'leased' AND lease_expires_at > ?
+      RETURNING id`)
+      .bind(now, organizationId, leaseToken, now),
+    db.prepare(`UPDATE task_attempts
+      SET status = 'running', heartbeat_at = ?
+      WHERE organization_id = ?
+        AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running')
+        AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running')
+        AND status = 'leased'`)
+      .bind(now, organizationId, organizationId, leaseToken, organizationId, leaseToken),
+    db.prepare(`INSERT INTO task_events
+      (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status)
+      SELECT ?, organization_id, id, 'system', ?, 'task.started', 'leased', 'running'
+      FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running'`)
+      .bind(eventId, leaseToken, organizationId, leaseToken),
+  ]);
+  return (results[0]?.results?.length ?? 0) === 1;
+}
+
+/** Complete a running task only if the caller still owns its live lease. */
+export async function completeClaimedTask(
+  db: TaskQueueDatabase,
+  organizationId: string,
+  leaseToken: string,
+  resultSummary: string,
+  now: string = new Date().toISOString(),
+): Promise<boolean> {
+  if (!organizationId || organizationId.length > 128 || !leaseToken || leaseToken.length > 128 ||
+      typeof resultSummary !== "string" || resultSummary.length > 8_000 || !Number.isFinite(Date.parse(now))) {
+    throw new Error("Task completion input is invalid.");
+  }
+  const eventId = crypto.randomUUID();
+  const results = await db.batch([
+    db.prepare(`UPDATE tasks
+      SET status = 'succeeded', result_summary = ?, completed_at = ?,
+          lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+      WHERE organization_id = ? AND lease_owner = ?
+        AND status = 'running' AND lease_expires_at > ?
+      RETURNING id`)
+      .bind(resultSummary, now, now, organizationId, leaseToken, now),
+    db.prepare(`UPDATE task_attempts
+      SET status = 'succeeded', finished_at = ?, heartbeat_at = ?
+      WHERE organization_id = ?
+        AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND id = (SELECT task_id FROM task_attempts WHERE organization_id = ? AND worker_id = ? ORDER BY attempt_number DESC LIMIT 1))
+        AND status = 'running'`)
+      .bind(now, now, organizationId, organizationId, organizationId, leaseToken),
+    db.prepare(`INSERT INTO task_events
+      (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status, reason)
+      SELECT ?, organization_id, id, 'system', ?, 'task.succeeded', 'running', 'succeeded', ?
+      FROM tasks WHERE organization_id = ? AND id = (
+        SELECT id FROM tasks WHERE organization_id = ? AND status = 'succeeded' AND completed_at = ?
+        ORDER BY updated_at DESC LIMIT 1
+      )`)
+      .bind(eventId, leaseToken, resultSummary, organizationId, organizationId, now),
+  ]);
+  return (results[0]?.results?.length ?? 0) === 1;
 }
