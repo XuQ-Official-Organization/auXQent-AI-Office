@@ -7,7 +7,7 @@ CREATE TABLE central_agent_plans (
   created_by TEXT NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
   goal TEXT NOT NULL CHECK(length(goal) BETWEEN 5 AND 1000),
   plan_json TEXT NOT NULL CHECK(length(plan_json) <= 16384),
-  dispatch_order_json TEXT NOT NULL CHECK(length(dispatch_order_json) <= 8192),
+  dispatch_order_json TEXT NOT NULL CHECK(length(dispatch_order_json) <= 16384),
   status TEXT NOT NULL DEFAULT 'draft'
     CHECK(status IN ('draft','pending_approval','approved','rejected','cancelled','expired')),
   revision INTEGER NOT NULL DEFAULT 1 CHECK(revision >= 1),
