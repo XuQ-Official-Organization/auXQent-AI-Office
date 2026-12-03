@@ -197,7 +197,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Database migrations have not been applied to an actual D1 database.
 - [ ] No task execution consumer or task executor is configured; the maintenance handler is feature-gated and its hourly cron exists only in the template. AI plan generation and delegation runtime, AI provider invocation adapter, automation scheduler/executor, MCP execution runtime, data export/retention worker, and automated alert delivery remain incomplete.
 - [ ] Security review, deployment review, and production release checks are not complete. The threat model is a draft, not approval.
-- [ ] Cloudflare provisioning and staging writes require explicit approval; production changes, merge, and deployment remain prohibited without separate explicit approval.
+- [ ] Production Cloudflare provisioning, database writes, merges, and deployment require separate explicit owner approval; no staging environment will be created.
 - [ ] The repository has no committed dependency lockfile; reproducible dependency installation remains open.
 
 - [x] Added a template-only hourly Cron Trigger for the existing task-lease/retry maintenance handler and explicitly set `TASK_MAINTENANCE_ENABLED=false` in the template. No Cloudflare configuration was deployed or changed; runtime remains disabled pending owner-approved infrastructure and migration verification.
