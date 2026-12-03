@@ -45,6 +45,7 @@ async function listForOrganization(
   table: "agents" | "projects" | "tasks" | "knowledge_documents" | "approval_requests" | "conversations" | "automations" | "decisions" | "lessons",
   organizationId: string,
   memberId: string,
+  memberRole: AuthenticatedMember["role"],
   limit = 50,
 ) {
   const safeLimit = Math.min(Math.max(limit, 1), 100);
@@ -98,10 +99,14 @@ async function listForOrganization(
       sql: `SELECT id, project_id AS projectId, room_id AS roomId, title,
                     created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
               FROM conversations c WHERE c.organization_id = ?
+                AND (c.project_id IS NULL OR ? IN ('owner','admin')
+                     OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = c.organization_id AND pm.project_id = c.project_id)
+                     OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = c.organization_id AND pm.project_id = c.project_id AND pm.member_id = ?)
+                     OR EXISTS (SELECT 1 FROM projects p WHERE p.id = c.project_id AND p.organization_id = c.organization_id AND p.owner_member_id = ?))
                 AND (NOT EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = c.id)
                      OR EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = c.id AND cp.organization_id = c.organization_id AND cp.member_id = ?))
               ORDER BY c.updated_at DESC LIMIT ?`,
-      values: [organizationId, memberId, safeLimit],
+      values: [organizationId, memberRole, memberId, memberId, memberId, safeLimit],
     },
     automations: {
       sql: `SELECT id, name, description, trigger_type AS triggerType, trigger_config AS triggerConfig,
@@ -2522,7 +2527,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         if (decision.effect !== "allow") {
           return error("POLICY_DENIED", decision.reason, 403, requestId);
         }
-        const items = await listForOrganization(env, table, member.organizationId, member.id, limitParam);
+        const items = await listForOrganization(env, table, member.organizationId, member.id, member.role, limitParam);
         return json({ items }, 200, requestId);
       }
     }
