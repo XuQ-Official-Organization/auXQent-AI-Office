@@ -63,6 +63,7 @@
           <button class="button button-quiet" id="new-knowledge-button" hidden>＋ Add knowledge</button>
           <button class="button button-quiet" id="new-decision-button" hidden>＋ Record decision</button>
           <button class="button button-quiet" id="new-lesson-button" hidden>＋ Record lesson</button>
+          <button class="button button-quiet" id="new-invitation-button" hidden>＋ Invite member</button>
           <button class="button button-primary" id="new-task-button" disabled title="Sign in to create a draft task">＋ New task</button>
         </div>
       </section>
@@ -264,6 +265,19 @@
             <p id="milestone-form-error" class="form-error" role="alert"></p>
           </form>
         </section>
+      </dialog>
+      <dialog id="invitation-dialog" class="modal" aria-labelledby="invitation-dialog-title">
+        <form id="invitation-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">ORGANIZATION ACCESS</p><h2 id="invitation-dialog-title">Invite a member</h2></div><button type="button" class="icon-button" id="close-invitation-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="invitation-email">Email address</label>
+          <input id="invitation-email" type="email" maxlength="254" required placeholder="person@example.com">
+          <label class="field-label" for="invitation-role">Organization role</label>
+          <select id="invitation-role"><option value="member">Member</option><option value="viewer">Viewer</option><option value="manager">Manager</option><option value="admin">Administrator (owner only)</option></select>
+          <p class="subtle-label">The invitation expires in 7 days. The token is shown only once; share it securely with the invited person.</p>
+          <div id="invitation-result" hidden></div>
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-invitation">Create invitation</button></div>
+          <p id="invitation-form-error" class="form-error" role="alert"></p>
+        </form>
       </dialog>
 </body>
 </html>
