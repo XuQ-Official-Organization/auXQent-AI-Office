@@ -1115,4 +1115,81 @@ describe("HTTP API boundary", () => {
     expect(statements.some(sql => sql.includes("central_agent.plan.cancel"))).toBe(true);
   });
 
+  it("submits a Central Agent draft for owner approval without executing it", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("FROM central_agent_plans")) return { id: "plan-1", createdBy: "member-1", status: "draft", revision: 2 };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch(items: unknown[]) {
+        return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 1 } }];
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/approvals", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({
+          actionType: "central_agent.plan.execute",
+          targetType: "central_agent_plan",
+          targetId: "plan-1",
+          summary: "Approve this plan for future execution",
+        }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(201);
+    expect(statements.some(sql => sql.includes("SET status = 'pending_approval'"))).toBe(true);
+    expect(statements.some(sql => sql.includes("INSERT INTO approval_requests") && sql.includes("WHERE changes() = 1"))).toBe(true);
+  });
+
+  it("synchronizes an owner approval decision to the Central Agent plan state", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("FROM approval_requests")) return {
+              id: "approval-1", actionType: "central_agent.plan.execute",
+              targetType: "central_agent_plan", targetId: "plan-1", status: "pending",
+            };
+            if (sql.includes("FROM central_agent_plans")) return { id: "plan-1" };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch(items: unknown[]) {
+        return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 1 } }];
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/approvals/approval-1/decision", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ decision: "approved", reason: "Plan reviewed and accepted." }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(statements.some(sql => sql.includes("SET status = ?, revision = revision + 1") && sql.includes("pending_approval"))).toBe(true);
+    expect(statements.some(sql => sql.includes("approval.decide"))).toBe(true);
+  });
+
 });
