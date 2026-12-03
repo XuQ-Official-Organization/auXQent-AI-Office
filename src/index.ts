@@ -3009,7 +3009,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ policy, updated: true }, 200, requestId);
     }
 
-    const retentionPolicyDeleteMatch = url.pathname.match(/^\\/api\\/retention-policies\\/([^/]+)$/);
+    const retentionPolicyDeleteMatch = url.pathname.match(/^\/api\/retention-policies\/([^/]+)$/);
     if (retentionPolicyDeleteMatch && request.method === "DELETE") {
       if (member.role !== "owner") return error("POLICY_DENIED", "Only the workspace owner may remove retention settings.", 403, requestId);
       const expectedOrigin = env.APP_ORIGIN || url.origin;
