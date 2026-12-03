@@ -190,3 +190,5 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] The repository has no committed dependency lockfile; reproducible dependency installation remains open.
 
 - [x] Added a template-only hourly Cron Trigger for the existing task-lease/retry maintenance handler and explicitly set `TASK_MAINTENANCE_ENABLED=false` in the template. No Cloudflare configuration was deployed or changed; runtime remains disabled pending owner-approved infrastructure and migration verification.
+
+- [x] Template-only task maintenance configuration verified by GitHub Actions Verify run #647 for commit `cf760b5e1f61395ac001fae295d75793a3918574`. TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests all passed. This validates repository checks only; it does not verify a deployed Cron Trigger, live D1 migrations, or task execution.
