@@ -404,6 +404,9 @@ $("organization-settings-form").addEventListener("submit", async (event) => {
     submit.disabled = false;
   }
 });
+$("automation-trigger").addEventListener("change", () => {
+  $("automation-interval-field").hidden = $("automation-trigger").value !== "schedule";
+});
 $("new-automation-button").addEventListener("click", () => {
   $("automation-form-error").textContent = "";
   $("automation-form").reset();
@@ -426,7 +429,9 @@ $("automation-form").addEventListener("submit", async (event) => {
         name: $("automation-name").value.trim(),
         description: $("automation-description").value.trim(),
         triggerType: $("automation-trigger").value,
-        triggerConfig: {},
+        triggerConfig: $("automation-trigger").value === "schedule"
+          ? { intervalMinutes: Number($("automation-interval").value) }
+          : {},
         actionConfig: {}
       })
     });
