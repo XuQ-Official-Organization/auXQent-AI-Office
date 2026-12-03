@@ -66,6 +66,66 @@ describe("HTTP API boundary", () => {
     expect(body.error.code).toBe("ORIGIN_REJECTED");
   });
 
+  it("scopes analytics queries to the authenticated organization", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) {
+            statements.push({ sql, values });
+            return query;
+          },
+          async first() { return { total: 0, active: 0, open: 0, failed: 0, pending: 0 }; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/analytics/overview"),
+      { ...env, DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(statements.length).toBe(7);
+    for (const statement of statements) {
+      expect(statement.sql).toContain("organization_id = ?");
+      expect(statement.values).toContain("org-1");
+    }
+  });
+
+  it("scopes monitoring checks and incident counts to the authenticated organization", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) {
+            statements.push({ sql, values });
+            return query;
+          },
+          async first() { return sql.includes("SELECT 1 AS ok") ? { ok: 1 } : { count: 0 }; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/monitoring"),
+      { ...env, DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(statements).toHaveLength(3);
+    for (const statement of statements) {
+      expect(statement.sql).toContain("organization_id = ?");
+      expect(statement.values).toContain("org-1");
+    }
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
