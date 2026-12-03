@@ -6,6 +6,7 @@ const sectionConfig = {
   tasks: { title: "Task Engine", subtitle: "Work intake, delegation, execution, and recovery.", endpoint: "/api/tasks", label: "Tasks" },
   knowledge: { title: "Shared Brain", subtitle: "Organizational knowledge, decisions, and lessons.", endpoint: "/api/knowledge", label: "Knowledge records" },
   messenger: { title: "Messenger", subtitle: "Conversations and coordination across the office.", endpoint: "/api/conversations", label: "Conversations" },
+  notifications: { title: "Notifications", subtitle: "Member-specific updates and unread state.", endpoint: "/api/notifications", label: "Notifications" },
   approvals: { title: "Approvals", subtitle: "Owner-controlled decisions for sensitive operations.", endpoint: "/api/approvals", label: "Approval requests" },
   automation: { title: "Automation", subtitle: "Controlled schedules and repeatable workflows.", endpoint: "/api/automations", label: "Automations" },
   analytics: { title: "Analytics", subtitle: "Operational performance, usage, and reliability.", endpoint: "/api/analytics/overview", label: "Metrics" },
@@ -82,6 +83,7 @@ function renderRecords(items, label) {
     if (activeView === "mcp") meta.textContent = item.recordType === "tool" ? [`Tool: ${item.toolKey}`, item.serverName, item.requiresApproval ? "Approval required" : "Approval not marked"].filter(Boolean).join(" · ") : item.endpoint || "";
     if (activeView === "offices") meta.textContent = item.recordType === "room" ? `Room · ${item.roomType} · ${item.departmentName || "No department"} · ${item.agentName || "No agent assigned"}` : `Department · ${item.description || ""} · Lead: ${item.leadAgentName || "Unassigned"}`;
     if (activeView === "incidents") meta.textContent = [item.severity, item.source, item.createdAt].filter(Boolean).join(" · ");
+    if (activeView === "notifications") meta.textContent = [item.category, item.body, item.createdAt, item.readAt ? "Read" : "Unread"].filter(Boolean).join(" · ");
     if (item.metric) meta.textContent = [item.status ? `Status: ${item.status}` : "", item.total !== undefined ? `Total: ${item.total}` : "", item.active !== undefined ? `Active: ${item.active}` : "", item.open !== undefined ? `Open: ${item.open}` : "", item.failed !== undefined ? `Failed: ${item.failed}` : "", item.pending !== undefined ? `Pending: ${item.pending}` : "", item.count !== null && item.count !== undefined ? `Count: ${item.count}` : ""].filter(Boolean).join(" · ");
     if (activeView === "administration" && item.recordType === "invitation") meta.textContent = `Invitation · Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
     if (activeView === "administration" && item.recordType === "member") meta.textContent = `Member · Role: ${item.role} · Joined: ${item.joinedAt || "—"}`;
@@ -144,6 +146,14 @@ function renderRecords(items, label) {
       instructions.dataset.agentInstructions = item.id;
       instructions.textContent = "Instructions";
       row.append(instructions);
+    }
+    if (activeView === "notifications" && item.id && !item.readAt) {
+      const read = document.createElement("button");
+      read.type = "button";
+      read.className = "record-action";
+      read.dataset.notificationRead = item.id;
+      read.textContent = "Mark read";
+      row.append(read);
     }
     if (activeView === "messenger" && item.id) {
       const open = document.createElement("button");
@@ -906,6 +916,21 @@ $("data-list").addEventListener("click", async (event) => {
     $("conversation-dialog").showModal();
     try { await loadConversationMessages(); }
     catch (error) { $("conversation-messages").textContent = error.message; }
+    return;
+  }
+  const notificationRead = event.target.closest("button[data-notification-read]");
+  if (notificationRead) {
+    const id = notificationRead.dataset.notificationRead;
+    notificationRead.disabled = true;
+    try {
+      const response = await fetch(`/api/notifications/${encodeURIComponent(id)}/read`, { method: "POST", credentials: "same-origin", headers: { "accept": "application/json" } });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Notification could not be marked read.");
+      await openView("notifications");
+    } catch (error) {
+      setNotice("Notification update failed", error.message, "error");
+      notificationRead.disabled = false;
+    }
     return;
   }
   const providerButton = event.target.closest("button[data-provider-models]");
