@@ -146,6 +146,9 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 ## Current verified status
 
+- [x] Verification workflow now queues runs instead of cancelling an in-progress check when another commit is pushed; CI run #668 passed for commit `8ea9727a` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
+- [x] Central Agent execution approval requests now require a tenant-scoped existing draft plan, transition it to `pending_approval` with an optimistic revision guard, and record the linked approval/audit event; owner decisions transition the plan to `approved` or `rejected` without executing it. CI run #670 passed for commit `14251e24` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests). Runtime execution remains disabled and incomplete.
+
 - [x] Repository identity and isolated working branch verified.
 - [x] README project-status and release-blocker documentation refreshed; CI run #557 passed for commit `67e146d` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
 - [x] Task-plan validation hardened against malformed plan input, more than 100 tasks, invalid/oversized task IDs, malformed dependency lists, and duplicate dependency edges; regression tests added. CI run #562 passed for commit `9700a16b` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests). This validates planning input only; no task execution worker is enabled.
