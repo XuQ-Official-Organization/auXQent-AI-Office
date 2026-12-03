@@ -198,6 +198,33 @@ describe("HTTP API boundary", () => {
     expect(body.error.code).toBe("ORIGIN_REJECTED");
   });
 
+  it("rejects every cross-origin state-changing method before authentication or database access", async () => {
+    const { requireMember } = await import("../src/auth");
+    const memberLookup = vi.mocked(requireMember);
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"] as const) {
+      const response = await worker.fetch(
+        new Request("https://nexus.example.test/api/future-route", {
+          method,
+          headers: {
+            origin: "https://attacker.example",
+            ...(method === "POST" || method === "PUT" || method === "PATCH"
+              ? { "content-type": "application/json" }
+              : {}),
+          },
+          ...(method === "POST" || method === "PUT" || method === "PATCH"
+            ? { body: JSON.stringify({ unexpected: true }) }
+            : {}),
+        }),
+        env,
+        context,
+      );
+      expect(response.status).toBe(403);
+      const body = await response.json() as { error: { code: string } };
+      expect(body.error.code).toBe("ORIGIN_REJECTED");
+    }
+    expect(memberLookup).not.toHaveBeenCalled();
+  });
+
   it("scopes analytics queries to the authenticated organization", async () => {
     const statements: Array<{ sql: string; values: unknown[] }> = [];
     const database = {
