@@ -76,7 +76,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 ## H. Automation
 - [ ] Automation definitions
-- [ ] Trigger and schedule validation
+- [ ] Trigger and schedule validation — IN PROGRESS; bounded interval schedule validation (15 minutes–7 days), strict configuration allowlist, paused-only creation API, and schedule interval UI are implemented and tested; no scheduler runtime exists.
 - [ ] Safe execution context
 - [ ] Retry and failure policy
 - [ ] Owner pause/disable controls
@@ -148,6 +148,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 - [x] Repository identity and isolated working branch verified.
 - [x] Automated UI integrity validation runs in GitHub Actions; CI run #448 (push) and #449 (pull request) passed for commit `6211e1d7`, including TypeScript, browser JavaScript syntax, duplicate/missing HTML ID checks, SQLite migration validation, and unit tests.
+- [x] Automation schedule configuration validation and interval form added; CI run #461 passed for commit `1e6eb4bc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Schedules remain paused and no scheduler/action runtime is enabled.
 - [x] CI migration validator runs every SQL migration against ephemeral SQLite and checks the operational schema.
 - [x] Pure orchestration primitives for dependency graph validation/order, bounded retry backoff, lease expiry, and quota guards have unit tests.
 - [x] Tenant-scoped milestone list/create/status-update APIs and project milestone UI.
