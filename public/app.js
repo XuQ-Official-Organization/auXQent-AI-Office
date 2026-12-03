@@ -8,7 +8,7 @@ const sectionConfig = {
   approvals: { title: "Approvals", subtitle: "Owner-controlled decisions for sensitive operations.", endpoint: "/api/approvals", label: "Approval requests" },
   automation: { title: "Automation", subtitle: "Controlled schedules and repeatable workflows.", endpoint: "/api/automations", label: "Automations" },
   analytics: { title: "Analytics", subtitle: "Operational performance, usage, and reliability." },
-  administration: { title: "Administration", subtitle: "Organization, access, providers, and security controls." }
+  administration: { title: "Administration", subtitle: "Organization access and member invitations.", endpoint: "/api/invitations", label: "Invitations" }
 };
 
 const $ = (id) => document.getElementById(id);
@@ -76,6 +76,14 @@ function renderRecords(items, label) {
     status.className = "record-status";
     status.textContent = item.status || "Registered";
     row.append(main, status);
+    if (activeView === "administration" && item.id && item.status === "pending" && ["owner", "admin"].includes(currentMember?.role)) {
+      const revoke = document.createElement("button");
+      revoke.type = "button";
+      revoke.className = "record-action reject";
+      revoke.dataset.invitationRevoke = item.id;
+      revoke.textContent = "Revoke";
+      row.append(revoke);
+    }
     if (activeView === "messenger" && item.id) {
       const open = document.createElement("button");
       open.type = "button";
@@ -157,6 +165,7 @@ async function openView(viewName) {
   $("new-automation-button").hidden = viewName !== "automation" || !["owner", "admin"].includes(currentMember?.role);
   $("new-conversation-button").hidden = viewName !== "messenger";
   $("new-project-button").hidden = viewName !== "projects";
+  $("new-invitation-button").hidden = viewName !== "administration" || !["owner", "admin"].includes(currentMember?.role);
   $("new-knowledge-button").hidden = viewName !== "knowledge";
   const canCreateKnowledge = ["owner", "admin", "manager", "member", "agent"].includes(currentMember?.role);
   $("new-decision-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
@@ -381,6 +390,49 @@ $("conversation-message-form").addEventListener("submit", async (event) => {
     await loadConversationMessages();
   } catch (error) {
     $("conversation-message-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("new-invitation-button").addEventListener("click", () => {
+  $("invitation-form").reset();
+  $("invitation-form-error").textContent = "";
+  $("invitation-result").hidden = true;
+  $("invitation-result").replaceChildren();
+  $("invitation-dialog").showModal();
+  $("invitation-email").focus();
+});
+$("close-invitation-dialog").addEventListener("click", () => $("invitation-dialog").close());
+$("invitation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-invitation");
+  submit.disabled = true;
+  $("invitation-form-error").textContent = "";
+  $("invitation-result").hidden = true;
+  try {
+    const response = await fetch("/api/invitations", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ email: $("invitation-email").value.trim(), role: $("invitation-role").value })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Invitation could not be created.");
+    const panel = $("invitation-result");
+    panel.replaceChildren();
+    const label = document.createElement("p");
+    label.textContent = `Invitation created for ${result.invitation.email}. Copy this one-time token and share it securely:`;
+    const token = document.createElement("textarea");
+    token.readOnly = true;
+    token.rows = 3;
+    token.value = result.token;
+    token.setAttribute("aria-label", "One-time invitation token");
+    panel.append(label, token);
+    panel.hidden = false;
+    $("invitation-email").value = "";
+    setNotice("Invitation created", "The token is displayed once. The invited person must sign in with the matching email to accept.", "success");
+    await openView("administration");
+  } catch (error) {
+    $("invitation-form-error").textContent = error.message;
   } finally {
     submit.disabled = false;
   }
@@ -635,6 +687,25 @@ $("data-list").addEventListener("click", async (event) => {
     $("conversation-dialog").showModal();
     try { await loadConversationMessages(); }
     catch (error) { $("conversation-messages").textContent = error.message; }
+    return;
+  }
+  const revokeInvitation = event.target.closest("button[data-invitation-revoke]");
+  if (revokeInvitation) {
+    const invitationId = revokeInvitation.dataset.invitationRevoke;
+    if (!invitationId || !window.confirm("Revoke this pending invitation?")) return;
+    revokeInvitation.disabled = true;
+    try {
+      const response = await fetch(`/api/invitations/${encodeURIComponent(invitationId)}`, {
+        method: "DELETE", credentials: "same-origin", headers: { "accept": "application/json" }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Invitation could not be revoked.");
+      setNotice("Invitation revoked", "The invitation token can no longer be accepted.", "success");
+      await openView("administration");
+    } catch (error) {
+      setNotice("Invitation revocation failed", error.message, "error");
+      revokeInvitation.disabled = false;
+    }
     return;
   }
   const milestoneButton = event.target.closest("button[data-project-milestones]");
