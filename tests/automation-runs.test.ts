@@ -74,7 +74,7 @@ describe("automation run lease lifecycle", () => {
   it("schedules bounded retry or terminal failure under the live lease", async () => {
     const statements: string[] = [];
     const db: AutomationRunDatabase = {
-      prepare(sql) { return { bind() { statements.push(sql); } return this; } },
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
       batch: vi.fn(async () => [{ meta: { changes: 1 } }, { results: [{ status: "pending" }] }]),
     };
     await expect(failAutomationRun(
