@@ -106,6 +106,18 @@ function renderRecords(items, label) {
       }
       row.append(actions);
     }
+    if (activeView === "administration" && item.recordType === "member" && item.role !== "owner" && currentMember?.role === "owner") {
+      const roleSelect = document.createElement("select");
+      roleSelect.className = "member-role-select";
+      roleSelect.setAttribute("aria-label", `Role for ${item.email}`);
+      for (const role of ["admin", "manager", "member", "viewer"]) {
+        const option = document.createElement("option");
+        option.value = role; option.textContent = role; option.selected = role === item.role;
+        roleSelect.append(option);
+      }
+      roleSelect.dataset.memberRole = item.id;
+      row.append(roleSelect);
+    }
     if (activeView === "administration" && item.recordType === "member" && item.role !== "owner" && ["owner", "admin"].includes(currentMember?.role)) {
       const action = document.createElement("button");
       action.type = "button";
@@ -913,6 +925,26 @@ $("milestones-list").addEventListener("change", async (event) => {
   }
 });
 
+$("data-list").addEventListener("change", async (event) => {
+  if (!(event.target instanceof HTMLSelectElement) || !event.target.dataset.memberRole) return;
+  const select = event.target;
+  const memberId = select.dataset.memberRole;
+  select.disabled = true;
+  try {
+    const response = await fetch(`/api/members/${encodeURIComponent(memberId)}`, {
+      method: "PATCH", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ role: select.value })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Member role could not be updated.");
+    setNotice("Member role updated", `The member now has the ${select.value} role.`, "success");
+    await openView("administration");
+  } catch (error) {
+    setNotice("Role update failed", error.message, "error");
+    select.disabled = false;
+  }
+});
 $("data-list").addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) return;
   const conversationButton = event.target.closest("button[data-conversation-open]");
