@@ -2045,10 +2045,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.create" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
       if (projectId) {
-        const project = await env.DB.prepare(`SELECT p.id FROM projects p WHERE p.id = ? AND p.organization_id = ?
-          AND (p.owner_member_id = ? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.organization_id = p.organization_id AND pm.member_id = ?))`)
-          .bind(projectId, member.organizationId, member.id, member.id).first<{ id: string }>();
-        if (!project) return error("PROJECT_ACCESS_DENIED", "The project was not found or you are not assigned to it.", 404, requestId);
+        const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?")
+          .bind(projectId, member.organizationId).first<{ id: string }>();
+        if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+        if (!(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have permission to create research in this project.", 403, requestId);
       }
       const id = crypto.randomUUID();
       await env.DB.batch([
