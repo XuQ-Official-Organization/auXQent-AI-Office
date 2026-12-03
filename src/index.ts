@@ -804,6 +804,64 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ read: true, id }, 200, requestId);
     }
 
+    const agentInstructionsMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/instructions$/);
+    if (agentInstructionsMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const agentId = agentInstructionsMatch[1]!;
+      const agent = await env.DB.prepare(
+        "SELECT id, name, instructions, updated_at AS updatedAt FROM agents WHERE id = ? AND organization_id = ?"
+      ).bind(agentId, member.organizationId).first<{ id: string; name: string; instructions: string; updatedAt: string }>();
+      if (!agent) return error("AGENT_NOT_FOUND", "The agent was not found in this organization.", 404, requestId);
+      const revisions = await env.DB.prepare(
+        "SELECT revision, changed_by AS changedBy, created_at AS createdAt FROM agent_instruction_revisions WHERE organization_id = ? AND agent_id = ? ORDER BY revision DESC LIMIT 20"
+      ).bind(member.organizationId, agentId).all();
+      return json({ agent, revisions: revisions.results }, 200, requestId);
+    }
+
+    if (agentInstructionsMatch && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send agent instructions as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 12_288) return error("BODY_TOO_LARGE", "The instruction update exceeds the 12 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const instructions = typeof input.instructions === "string" ? input.instructions.trim() : "";
+      const expectedUpdatedAt = typeof input.expectedUpdatedAt === "string" ? input.expectedUpdatedAt : "";
+      if (!instructions || instructions.length > 10_000 || !expectedUpdatedAt) return error("INVALID_INSTRUCTIONS", "Provide instructions (1–10,000 characters) and the current expectedUpdatedAt value.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const agentId = agentInstructionsMatch[1]!;
+      const current = await env.DB.prepare("SELECT id, instructions, updated_at AS updatedAt FROM agents WHERE id = ? AND organization_id = ?")
+        .bind(agentId, member.organizationId).first<{ id: string; instructions: string; updatedAt: string }>();
+      if (!current) return error("AGENT_NOT_FOUND", "The agent was not found in this organization.", 404, requestId);
+      if (current.updatedAt !== expectedUpdatedAt) return error("REVISION_CONFLICT", "The agent changed since it was loaded. Refresh and retry.", 409, requestId);
+      if (current.instructions === instructions) return json({ agent: { id: agentId, instructions, updatedAt: current.updatedAt }, unchanged: true }, 200, requestId);
+      const revision = await env.DB.prepare("SELECT COALESCE(MAX(revision), 0) + 1 AS nextRevision FROM agent_instruction_revisions WHERE organization_id = ? AND agent_id = ?")
+        .bind(member.organizationId, agentId).first<{ nextRevision: number }>();
+      const updatedAt = new Date().toISOString();
+      const result = await env.DB.batch([
+        env.DB.prepare("UPDATE agents SET instructions = ?, updated_at = ? WHERE id = ? AND organization_id = ? AND updated_at = ?")
+          .bind(instructions, updatedAt, agentId, member.organizationId, expectedUpdatedAt),
+        env.DB.prepare(`INSERT INTO agent_instruction_revisions (id, organization_id, agent_id, revision, instructions, changed_by)
+          SELECT ?, ?, ?, ?, ?, ? WHERE changes() = 1`)
+          .bind(crypto.randomUUID(), member.organizationId, agentId, revision?.nextRevision ?? 1, instructions, member.id),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          SELECT ?, ?, 'member', ?, 'agent.instructions.update', 'agent', ?, 'allowed', ?, ?
+          WHERE changes() = 1`)
+          .bind(crypto.randomUUID(), member.organizationId, member.id, agentId, requestId, JSON.stringify({ revision: revision?.nextRevision ?? 1 })),
+      ]);
+      if (result[0]?.meta.changes !== 1) return error("REVISION_CONFLICT", "The agent changed during the update. Refresh and retry.", 409, requestId);
+      return json({ agent: { id: agentId, instructions, updatedAt }, revision: revision?.nextRevision ?? 1 }, 200, requestId);
+    }
+
     if (url.pathname === "/api/automations" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
