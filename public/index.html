@@ -132,6 +132,15 @@
                 </div>
                 <div><label class="field-label" for="central-task-agent">Assign to active agent</label><select id="central-task-agent"><option value="">Unassigned</option></select></div>
               </div>
+              <label class="field-label" for="central-task-action">Typed task action</label>
+              <select id="central-task-action">
+                <option value="manual">Manual task (no automated execution)</option>
+                <option value="artifact.create_text">Create internal text artifact</option>
+              </select>
+              <label class="field-label" for="central-task-artifact-name">Artifact name <span>Required for text artifact action</span></label>
+              <input id="central-task-artifact-name" maxlength="160" placeholder="e.g. Approved analysis notes">
+              <label class="field-label" for="central-task-artifact-content">Artifact content <span>Up to 8,000 characters · Internal workspace only</span></label>
+              <textarea id="central-task-artifact-content" maxlength="8000" rows="3" placeholder="Content to save as a task artifact"></textarea>
               <label class="field-label" for="central-task-dependencies">Depends on task IDs <span>Optional, comma-separated</span></label>
               <input id="central-task-dependencies" maxlength="1000" placeholder="Paste IDs from tasks already added">
               <div class="modal-actions"><button type="button" class="button button-quiet" id="central-add-task">＋ Add task to plan</button></div>
@@ -462,7 +471,7 @@
           <form id="agent-capabilities-form">
             <label class="field-label" for="agent-capability-key">Capability key</label>
             <select id="agent-capability-key">
-              <option value="task.read">task.read</option><option value="task.create">task.create</option><option value="task.update">task.update</option>
+              <option value="task.read">task.read</option><option value="task.create">task.create</option><option value="task.update">task.update</option><option value="task.artifact.create_text">task.artifact.create_text</option>
               <option value="project.read">project.read</option><option value="knowledge.read">knowledge.read</option><option value="knowledge.create">knowledge.create</option>
               <option value="knowledge.update">knowledge.update</option><option value="approval.request">approval.request</option>
             </select>
