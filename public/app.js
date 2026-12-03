@@ -1768,4 +1768,69 @@ $("task-form").addEventListener("submit", async (event) => {
     submit.disabled = false;
   }
 });
+
+$("central-add-task").addEventListener("click", () => {
+  const title = $("central-task-title").value.trim();
+  const description = $("central-task-description").value;
+  const dependencies = $("central-task-dependencies").value.split(",").map(value => value.trim()).filter(Boolean);
+  const knownIds = new Set(centralPlanTasks.map(task => task.id));
+  if (!title) {
+    $("central-plan-error").textContent = "Enter a task title before adding it.";
+    return;
+  }
+  const unknown = dependencies.filter(id => !knownIds.has(id));
+  if (unknown.length) {
+    $("central-plan-error").textContent = `Unknown dependency task ID: ${unknown.join(", ")}`;
+    return;
+  }
+  const id = `task-${crypto.randomUUID()}`;
+  centralPlanTasks.push({
+    id,
+    title,
+    description,
+    dependsOn: dependencies,
+    priority: Number($("central-task-priority").value),
+    assignedAgentId: $("central-task-agent").value || null
+  });
+  $("central-task-title").value = "";
+  $("central-task-description").value = "";
+  $("central-task-dependencies").value = "";
+  $("central-task-title").focus();
+  $("central-plan-error").textContent = "";
+  renderCentralPlanTasks();
+});
+
+$("central-plan-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("central-save-plan");
+  submit.disabled = true;
+  $("central-plan-error").textContent = "";
+  try {
+    if (!centralPlanTasks.length) throw new Error("Add at least one task before saving the plan.");
+    const payload = {
+      goal: $("central-plan-goal").value.trim(),
+      tasks: centralPlanTasks
+    };
+    await apiRequest("/api/central-agent/plans/validate", "POST", payload);
+    await apiRequest("/api/central-agent/plans", "POST", payload);
+    centralPlanTasks = [];
+    $("central-plan-form").reset();
+    renderCentralPlanTasks();
+    setNotice("Draft plan saved", "The plan is stored for review. It has not been approved or executed.", "success");
+    await loadCentralAgent();
+  } catch (error) {
+    $("central-plan-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+$("central-refresh-plans").addEventListener("click", async () => {
+  const button = $("central-refresh-plans");
+  button.disabled = true;
+  try { await loadCentralAgent(); }
+  catch (error) { setNotice("Could not refresh plans", error.message, "error"); }
+  finally { button.disabled = false; }
+});
+
 refresh();
