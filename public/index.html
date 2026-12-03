@@ -406,5 +406,22 @@
           </form>
         </section>
       </dialog>
+      <dialog id="agent-capabilities-dialog" class="modal" aria-labelledby="agent-capabilities-title">
+        <section class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">AI WORKFORCE</p><h2 id="agent-capabilities-title">Agent capabilities</h2></div><button type="button" class="icon-button" id="close-agent-capabilities" aria-label="Close">×</button></div>
+          <input type="hidden" id="agent-capabilities-id">
+          <div id="agent-capabilities-list" class="record-list">Loading capabilities…</div>
+          <form id="agent-capabilities-form">
+            <label class="field-label" for="agent-capability-key">Capability key</label>
+            <select id="agent-capability-key">
+              <option value="task.read">task.read</option><option value="task.create">task.create</option><option value="task.update">task.update</option>
+              <option value="project.read">project.read</option><option value="knowledge.read">knowledge.read</option><option value="knowledge.create">knowledge.create</option>
+              <option value="knowledge.update">knowledge.update</option><option value="approval.request">approval.request</option>
+            </select>
+            <div class="modal-actions"><button type="submit" class="button button-primary" id="add-agent-capability">Grant capability</button></div>
+            <p id="agent-capabilities-error" class="form-error" role="alert"></p>
+          </form>
+        </section>
+      </dialog>
 </body>
 </html>
