@@ -1576,7 +1576,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       }
       const conversation = await env.DB.prepare(
         "SELECT id, project_id AS projectId FROM conversations WHERE id = ? AND organization_id = ?"
-      ).bind(conversationId, member.organizationId).first();
+      ).bind(conversationId, member.organizationId).first<{ id: string; projectId: string | null }>();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
       if (conversation.projectId && !(await projectAccessAllowed(env, member.organizationId, conversation.projectId, member, "read"))) return error("CONVERSATION_NOT_FOUND", "The conversation was not found or is not accessible.", 404, requestId);
       const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?")
@@ -1629,7 +1629,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (!conversationId) return error("INVALID_CONVERSATION_ID", "The conversation ID is invalid.", 400, requestId);
       const conversation = await env.DB.prepare(
         "SELECT id, project_id AS projectId FROM conversations WHERE id = ? AND organization_id = ?"
-      ).bind(conversationId, member.organizationId).first();
+      ).bind(conversationId, member.organizationId).first<{ id: string; projectId: string | null }>();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
       if (conversation.projectId && !(await projectAccessAllowed(env, member.organizationId, conversation.projectId, member, "write"))) return error("CONVERSATION_ACCESS_DENIED", "You do not have permission to send messages in this project conversation.", 403, requestId);
       const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?")
