@@ -204,7 +204,9 @@
           <label class="field-label" for="knowledge-category">Category</label>
           <input id="knowledge-category" maxlength="80" value="general" required>
           <label class="field-label" for="knowledge-visibility">Visibility</label>
-          <select id="knowledge-visibility" required><option value="organization">Organization</option><option value="private">Private to me</option></select>
+          <select id="knowledge-visibility" required><option value="organization">Organization</option><option value="private">Private to me</option><option value="project">Project members</option></select>
+          <label class="field-label" for="knowledge-project-id">Project <span>Required for project visibility</span></label>
+          <select id="knowledge-project-id"><option value="">Select a project…</option></select>
           <label class="field-label" for="knowledge-source-url">Source URL <span>Optional</span></label>
           <input id="knowledge-source-url" type="url" maxlength="2048" placeholder="https://…">
           <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-knowledge-dialog">Cancel</button><button type="submit" class="button button-primary" id="submit-knowledge">Save knowledge</button></div>
