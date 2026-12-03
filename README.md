@@ -53,7 +53,7 @@ The following capabilities are not yet complete or operationally verified:
 - MCP execution runtime, endpoint protections, and per-tool grant enforcement. MCP remains disabled.
 - Export and retention workers, plus automated alert delivery.
 - Comprehensive browser/E2E, cross-tenant isolation, accessibility, and real mobile-device testing.
-- Live D1 migration/application verification, isolated staging validation, and independent security review.
+- Live D1 migration/application verification, ephemeral migration-test validation (no deployed staging environment), and independent security review.
 - Reproducible dependency installation with a committed lockfile.
 - Final environment configuration, release-candidate checks, production deployment, and post-deployment verification.
 
