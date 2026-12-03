@@ -23,6 +23,32 @@ describe("scheduled task maintenance safety gate", () => {
     expect(prepare).not.toHaveBeenCalled();
     expect(waitUntil).not.toHaveBeenCalled();
   });
+  it("runs the typed task executor only behind its independent feature gate", async () => {
+    const queries: string[] = [];
+    let scheduledWork: Promise<unknown> | undefined;
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind() { return this; },
+          async all() {
+            queries.push(sql);
+            return { results: [] };
+          },
+        };
+      },
+      batch: vi.fn(),
+    };
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const env = { TASK_EXECUTION_ENABLED: "true", DB: db } as unknown as Env;
+    await worker.scheduled?.({} as ScheduledController, env, {
+      waitUntil(promise: Promise<unknown>) { scheduledWork = promise; },
+    } as unknown as ExecutionContext);
+    await scheduledWork;
+    expect(queries).toContain("SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 50");
+    expect(db.batch).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it("runs retention cleanup only when its independent feature gate is enabled", async () => {
     const queries: string[] = [];
     let scheduledWork: Promise<unknown> | undefined;
