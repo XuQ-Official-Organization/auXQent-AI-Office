@@ -903,12 +903,108 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
 
       const isCentralPlanApproval = approval.actionType === "central_agent.plan.execute" &&
         approval.targetType === "central_agent_plan";
+      let approvedPlan: { id: string; planJson: string; revision: number } | null = null;
+      let queuedTaskIds: string[] = [];
+      let activeAgentIds: string[] = [];
       if (isCentralPlanApproval) {
-        const plan = await env.DB.prepare(
-          "SELECT id FROM central_agent_plans WHERE id = ? AND organization_id = ? AND status = 'pending_approval'"
-        ).bind(approval.targetId, member.organizationId).first<{ id: string }>();
-        if (!plan) return error("PLAN_APPROVAL_CONFLICT", "The plan is no longer awaiting owner approval.", 409, requestId);
+        approvedPlan = await env.DB.prepare(
+          "SELECT id, plan_json AS planJson, revision FROM central_agent_plans WHERE id = ? AND organization_id = ? AND status = 'pending_approval'"
+        ).bind(approval.targetId, member.organizationId)
+          .first<{ id: string; planJson: string; revision: number }>();
+        if (!approvedPlan) return error("PLAN_APPROVAL_CONFLICT", "The plan is no longer awaiting owner approval.", 409, requestId);
+        if (decisionValue === "approved") {
+          let storedPlan: unknown;
+          try {
+            storedPlan = JSON.parse(approvedPlan.planJson);
+          } catch {
+            return error("PLAN_DATA_INVALID", "The stored plan data could not be read safely.", 500, requestId);
+          }
+          const agents = await env.DB.prepare(
+            "SELECT id FROM agents WHERE organization_id = ? AND status = 'active'"
+          ).bind(member.organizationId).all<{ id: string }>();
+          activeAgentIds = (agents.results || []).map(agent => agent.id);
+          const validation = validateCentralAgentPlan(storedPlan, activeAgentIds);
+          if (!validation.valid || validation.tasks.length === 0) {
+            return error("PLAN_DATA_INVALID", "The stored plan failed validation and cannot be queued.", 409, requestId);
+          }
+          const taskIdByPlanId = new Map(validation.tasks.map(task => [task.id, crypto.randomUUID()]));
+          queuedTaskIds = validation.tasks.map(task => taskIdByPlanId.get(task.id)!);
+          const approvalGuard = (planId: string, revision: number) =>
+            `EXISTS (SELECT 1 FROM central_agent_plans WHERE id = '${planId}' AND organization_id = '${member.organizationId}' AND status = 'approved' AND revision = ${revision})
+             AND EXISTS (SELECT 1 FROM approval_requests WHERE id = '${approvalId}' AND organization_id = '${member.organizationId}' AND status = 'approved')`;
+          const decisionStatements = [
+            env.DB.prepare(
+              `UPDATE approval_requests
+                  SET status = ?, decided_by = ?, decision_reason = ?,
+                      decided_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE id = ? AND organization_id = ? AND status = 'pending'
+                  AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
+            ).bind(decisionValue, member.id, reason, approvalId, member.organizationId),
+            env.DB.prepare(
+              `UPDATE central_agent_plans
+                  SET status = ?, revision = revision + 1,
+                      updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE id = ? AND organization_id = ? AND status = 'pending_approval'
+                  AND changes() = 1`
+            ).bind("approved", approval.targetId, member.organizationId),
+          ];
+          for (const task of validation.tasks) {
+            const taskId = taskIdByPlanId.get(task.id)!;
+            decisionStatements.push(env.DB.prepare(
+              `INSERT INTO tasks
+                (id, organization_id, title, description, status, priority, assigned_agent_id,
+                 created_by, idempotency_key, max_attempts, available_at)
+               SELECT ?, ?, ?, ?, 'queued', ?, ?, ?, ?, 3,
+                      strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                WHERE ${approvalGuard(approval.targetId, approvedPlan.revision + 1)}`
+            ).bind(taskId, member.organizationId, task.title, task.description, task.priority,
+              task.assignedAgentId, member.id, `ca:${approvedPlan.id}:${validation.tasks.indexOf(task)}`));
+          }
+          for (const task of validation.tasks) {
+            for (const dependencyId of task.dependsOn) {
+              decisionStatements.push(env.DB.prepare(
+                `INSERT INTO task_dependencies (task_id, depends_on_task_id)
+                 SELECT ?, ? WHERE EXISTS (
+                   SELECT 1 FROM tasks child JOIN tasks parent
+                     ON parent.id = ? AND parent.organization_id = child.organization_id
+                   WHERE child.id = ? AND child.organization_id = ?
+                 )`
+              ).bind(taskIdByPlanId.get(task.id)!, taskIdByPlanId.get(dependencyId)!,
+                taskIdByPlanId.get(dependencyId)!, taskIdByPlanId.get(task.id)!, member.organizationId));
+            }
+          }
+          for (const task of validation.tasks) {
+            const taskId = taskIdByPlanId.get(task.id)!;
+            decisionStatements.push(env.DB.prepare(
+              `INSERT INTO task_events
+                (id, organization_id, task_id, actor_type, actor_id, event_type, to_status, reason, correlation_id)
+               SELECT ?, ?, ?, 'system', ?, 'central_agent.plan_task_queued', 'queued', ?, ?
+               WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ? AND organization_id = ?)`
+            ).bind(crypto.randomUUID(), member.organizationId, taskId, member.id,
+              `Queued from approved Central Agent plan ${approvedPlan.id}.`, requestId, taskId, member.organizationId));
+          }
+          decisionStatements.push(env.DB.prepare(
+            `INSERT INTO audit_events
+              (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+               outcome, reason, correlation_id, metadata_json)
+             SELECT ?, ?, 'member', ?, 'approval.decide', 'approval', ?, ?, ?, ?, ?
+             WHERE EXISTS (SELECT 1 FROM central_agent_plans
+               WHERE id = ? AND organization_id = ? AND status = 'approved' AND revision = ?)`
+          ).bind(crypto.randomUUID(), member.organizationId, member.id, approvalId,
+            decisionValue, reason, requestId,
+            JSON.stringify({ actionType: approval.actionType, targetType: approval.targetType,
+              targetId: approval.targetId, queuedTaskCount: validation.tasks.length, executionEnabled: false }),
+            approval.targetId, member.organizationId, approvedPlan.revision + 1));
+          const updateResults = await env.DB.batch(decisionStatements);
+          if (updateResults[0]?.meta.changes !== 1 || updateResults[1]?.meta.changes !== 1 ||
+              updateResults.slice(2, 2 + validation.tasks.length).some(result => result.meta.changes !== 1)) {
+            return error("PLAN_APPROVAL_CONFLICT", "The approval or task queue transaction could not be completed safely.", 409, requestId);
+          }
+          return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id },
+            queuedTaskIds, queuedTaskCount: queuedTaskIds.length, executionEnabled: false }, 200, requestId);
+        }
       }
+
       const decisionStatements = [
         env.DB.prepare(
           `UPDATE approval_requests
@@ -925,8 +1021,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
             WHERE id = ? AND organization_id = ? AND status = 'pending_approval'
               AND changes() = 1`
-        ).bind(decisionValue === "approved" ? "approved" : "rejected",
-          approval.targetId, member.organizationId));
+        ).bind("rejected", approval.targetId, member.organizationId));
       }
       decisionStatements.push(env.DB.prepare(
         `INSERT INTO audit_events
