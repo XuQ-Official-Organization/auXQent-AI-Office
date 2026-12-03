@@ -28,6 +28,7 @@ describe("typed task execution worker", () => {
     const database = {
       prepare(sql: string) {
         return {
+          sql,
           bind() { return this; },
           async run() { return { meta: { changes: 1 } }; },
           async first() { return null; },
@@ -70,6 +71,7 @@ describe("typed task execution worker", () => {
     const database = {
       prepare(sql: string) {
         return {
+          sql,
           bind() { return this; },
           async run() { throw new Error("artifact insert must not run"); },
           async first() { return null; },
