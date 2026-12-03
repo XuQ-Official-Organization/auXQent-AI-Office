@@ -72,7 +72,7 @@ describe("atomic D1 task claiming", () => {
     expect(statements[0]).toContain("lease_expires_at > ?");
     expect(statements[1]).toContain("status IN ('leased','running')");
     expect(statements[2]).toContain("status = 'leased'");
-    expect(statements[3]).toContain("task.started");
+    expect(statements[4]).toContain("task.started");
   });
 
   it("completes the attempt and task only under the same unexpired lease", async () => {
