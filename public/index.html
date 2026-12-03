@@ -66,6 +66,7 @@
           <button class="button button-quiet" id="new-conversation-button" hidden>＋ New conversation</button>
           <button class="button button-quiet" id="new-project-button" hidden>＋ New project</button>
           <button class="button button-quiet" id="new-knowledge-button" hidden>＋ Add knowledge</button>
+          <button class="button button-quiet" id="new-research-button" hidden>＋ Add research</button>
           <button class="button button-quiet" id="new-decision-button" hidden>＋ Record decision</button>
           <button class="button button-quiet" id="new-lesson-button" hidden>＋ Record lesson</button>
           <button class="button button-quiet" id="new-invitation-button" hidden>＋ Invite member</button>
@@ -358,6 +359,18 @@
           <label class="field-label" for="mcp-tool-schema">JSON schema</label><textarea id="mcp-tool-schema" rows="5" maxlength="12000">{}</textarea>
           <p class="subtle-label">Tools are registered disabled and require approval. No tool invocation is available.</p>
           <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-mcp-tool">Register tool</button></div><p id="mcp-tool-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="research-dialog" class="modal" aria-labelledby="research-dialog-title">
+        <form id="research-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">SHARED BRAIN</p><h2 id="research-dialog-title">Add research record</h2></div><button type="button" class="icon-button" id="close-research-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="research-title">Title</label><input id="research-title" maxlength="200" required>
+          <label class="field-label" for="research-summary">Summary</label><textarea id="research-summary" maxlength="12000" rows="5" required></textarea>
+          <label class="field-label" for="research-source-url">Source URL <span>Optional</span></label><input id="research-source-url" type="url" maxlength="2048">
+          <label class="field-label" for="research-source-label">Source label <span>Optional</span></label><input id="research-source-label" maxlength="200">
+          <label class="field-label" for="research-visibility">Visibility</label><select id="research-visibility"><option value="organization">Organization</option><option value="private">Private</option><option value="project">Project</option></select>
+          <label class="field-label" for="research-project-id">Project ID <span>Required for project visibility</span></label><input id="research-project-id" maxlength="64">
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-research">Save research</button></div><p id="research-form-error" class="form-error" role="alert"></p>
         </form>
       </dialog>
 </body>
