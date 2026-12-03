@@ -206,3 +206,61 @@ export async function failAutomationRun(
   const status = (results[1]?.results?.[0] as { status?: string } | undefined)?.status;
   return status === "pending" || status === "failed" ? status : null;
 }
+
+/**
+ * Recover expired worker leases. The attempt is abandoned and the run is
+ * returned to pending with bounded backoff, or failed after max_attempts.
+ * No automation action is executed by recovery.
+ */
+export async function recoverExpiredAutomationRuns(
+  db: AutomationRunDatabase,
+  organizationId: string,
+  now = new Date().toISOString(),
+  retryDelaySeconds = 60,
+  limit = 50,
+): Promise<number> {
+  if (!organizationId || organizationId.length > 128 ||
+      !Number.isFinite(Date.parse(now)) ||
+      !Number.isInteger(retryDelaySeconds) || retryDelaySeconds < 5 || retryDelaySeconds > 86400 ||
+      !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error("Automation run recovery input is invalid.");
+  }
+  const availableAt = new Date(Date.parse(now) + retryDelaySeconds * 1000).toISOString();
+  const results = await db.batch([
+    db.prepare(`UPDATE automation_run_attempts
+      SET status = 'abandoned', finished_at = ?, error_code = 'LEASE_EXPIRED',
+          error_message = 'Automation worker lease expired.'
+      WHERE organization_id = ? AND status = 'running'
+        AND run_id IN (
+          SELECT id FROM automation_runs
+           WHERE organization_id = ? AND status = 'running'
+             AND lease_expires_at <= ?
+           ORDER BY lease_expires_at ASC LIMIT ?
+        )`)
+      .bind(now, organizationId, organizationId, now, limit),
+    db.prepare(`UPDATE automation_runs
+      SET status = CASE WHEN attempt_count < max_attempts THEN 'pending' ELSE 'failed' END,
+          available_at = CASE WHEN attempt_count < max_attempts THEN ? ELSE available_at END,
+          error_code = 'LEASE_EXPIRED',
+          result_summary = 'Automation worker lease expired.',
+          finished_at = CASE WHEN attempt_count < max_attempts THEN NULL ELSE ? END,
+          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL, heartbeat_at = NULL
+      WHERE organization_id = ? AND status = 'running' AND lease_expires_at <= ?
+        AND id IN (SELECT run_id FROM automation_run_attempts
+          WHERE organization_id = ? AND status = 'abandoned' AND error_code = 'LEASE_EXPIRED'
+            AND finished_at = ?)
+      RETURNING id, status`)
+      .bind(availableAt, now, organizationId, now, organizationId, now),
+    db.prepare(`INSERT INTO audit_events
+      (id, organization_id, actor_type, action, target_type, target_id,
+       outcome, correlation_id, metadata_json)
+      SELECT lower(hex(randomblob(16))), organization_id, 'system',
+             'automation.run.lease_expired', 'automation_run', id,
+             'error', id, ?
+        FROM automation_runs
+       WHERE organization_id = ? AND error_code = 'LEASE_EXPIRED'
+         AND updated_at = ?`)
+      .bind(JSON.stringify({ retryScheduled: true }), organizationId, now),
+  ]);
+  return results[1]?.results?.length ?? 0;
+}
