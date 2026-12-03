@@ -1406,10 +1406,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (!target) return error("MEMBER_NOT_FOUND", "The participant is not active in this organization.", 404, requestId);
       await env.DB.batch([
         env.DB.prepare("INSERT INTO conversation_participants (organization_id, conversation_id, member_id) VALUES (?, ?, ?) ON CONFLICT(conversation_id,member_id) DO NOTHING").bind(member.organizationId, conversationId, targetId),
+        env.DB.prepare(`INSERT INTO notifications (id, organization_id, member_id, category, title, body, resource_type, resource_id)
+          SELECT ?, ?, ?, 'messenger', 'Added to a conversation', 'You were added to an internal conversation.', 'conversation', ?
+          WHERE changes() = 1`).bind(crypto.randomUUID(), member.organizationId, targetId, conversationId),
         env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
           VALUES (?, ?, 'member', ?, 'conversation.participant.add', 'conversation', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, conversationId, requestId, JSON.stringify({ memberId: targetId })),
-        env.DB.prepare(`INSERT INTO notifications (id, organization_id, member_id, category, title, body, resource_type, resource_id)
-          VALUES (?, ?, ?, 'messenger', 'Added to a conversation', 'You were added to an internal conversation.', 'conversation', ?)`).bind(crypto.randomUUID(), member.organizationId, targetId, conversationId),
       ]);
       return json({ participant: { conversationId, memberId: targetId } }, 201, requestId);
     }
