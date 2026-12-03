@@ -7,6 +7,7 @@ import { recoverExpiredTaskLeases, promoteDueRetries, type TaskQueueDatabase } f
 import { scheduleDueAutomations, type AutomationSchedulerDatabase } from "./automation-scheduler";
 import { cancelPendingAutomationRun, recoverExpiredAutomationRuns, type AutomationRunDatabase } from "./automation-runs";
 import { purgeExpiredRetentionData, validateRetentionPolicyInput, type RetentionDatabase } from "./retention";
+import { runTaskExecutionTick } from "./task-executor";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -3192,12 +3193,46 @@ export default {
     }
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const taskExecutionEnabled = env.TASK_EXECUTION_ENABLED === "true";
     const taskMaintenanceEnabled = env.TASK_MAINTENANCE_ENABLED === "true";
     const automationSchedulerEnabled = env.AUTOMATION_SCHEDULER_ENABLED === "true";
     const automationRunRecoveryEnabled = env.AUTOMATION_RUN_RECOVERY_ENABLED === "true";
     const dataRetentionEnabled = env.DATA_RETENTION_ENABLED === "true";
-    if (!taskMaintenanceEnabled && !automationSchedulerEnabled && !automationRunRecoveryEnabled && !dataRetentionEnabled) return;
+    if (!taskExecutionEnabled && !taskMaintenanceEnabled && !automationSchedulerEnabled && !automationRunRecoveryEnabled && !dataRetentionEnabled) return;
     ctx.waitUntil((async () => {
+      if (taskExecutionEnabled) {
+        try {
+          const organizations = await env.DB.prepare(
+            "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 50"
+          ).all<{ id: string }>();
+          let claimed = 0;
+          let completed = 0;
+          let failed = 0;
+          let leaseLost = 0;
+          let organizationFailures = 0;
+          for (const organization of organizations.results || []) {
+            try {
+              const result = await runTaskExecutionTick(
+                env.DB, organization.id, "xuq-nexus-task-worker", new Date().toISOString(), 5,
+              );
+              claimed += result.claimed;
+              completed += result.completed;
+              failed += result.failed;
+              leaseLost += result.leaseLost;
+            } catch {
+              organizationFailures += 1;
+            }
+          }
+          console.log(JSON.stringify({
+            event: "typed_task_execution",
+            organizationsChecked: organizations.results?.length || 0,
+            claimed, completed, failed, leaseLost, organizationFailures,
+            allowedAction: "artifact.create_text",
+          }));
+        } catch (cause) {
+          console.error(JSON.stringify({ event: "typed_task_execution_error", errorName: cause instanceof Error ? cause.name : "UnknownError" }));
+        }
+      }
       if (taskMaintenanceEnabled) {
         try {
           const organizations = await env.DB.prepare(
