@@ -489,6 +489,57 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
 
+    const milestoneMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/milestones$/);
+    if (milestoneMatch && request.method === "GET") {
+      const projectId = milestoneMatch[1]!;
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const project = await env.DB.prepare(
+        "SELECT id FROM projects WHERE id = ? AND organization_id = ?"
+      ).bind(projectId, member.organizationId).first<{ id: string }>();
+      if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      const result = await env.DB.prepare(
+        `SELECT id, project_id AS projectId, title, description, status, due_at AS dueAt,
+                completed_at AS completedAt, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
+           FROM project_milestones WHERE organization_id = ? AND project_id = ?
+           ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'planned' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END,
+                    due_at IS NULL, due_at ASC, created_at ASC LIMIT 100`
+      ).bind(member.organizationId, projectId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (milestoneMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send milestone data as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 8_192) return error("BODY_TOO_LARGE", "The milestone request exceeds the 8 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const projectId = milestoneMatch[1]!;
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const description = typeof input.description === "string" ? input.description.trim() : "";
+      const dueAt = input.dueAt === null || input.dueAt === undefined || input.dueAt === "" ? null : (typeof input.dueAt === "string" ? input.dueAt : "");
+      if (!title || title.length > 160 || description.length > 4_000 || dueAt === "") return error("INVALID_MILESTONE", "Provide a title (max 160 characters), description (max 4,000), and an ISO date for dueAt.", 400, requestId);
+      if (dueAt && (!/^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})?)?$/.test(dueAt) || !Number.isFinite(Date.parse(dueAt)))) return error("INVALID_DUE_DATE", "dueAt must be a valid ISO date or timestamp.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.update" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
+      if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      const id = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO project_milestones (id, organization_id, project_id, title, description, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, member.organizationId, projectId, title, description, dueAt, member.id),
+        env.DB.prepare("INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json) VALUES (?, ?, 'member', ?, 'project.milestone.create', 'project_milestone', ?, 'allowed', ?, ?)").bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ projectId, dueAt })),
+      ]);
+      return json({ milestone: { id, projectId, title, description, status: "planned", dueAt, createdBy: member.id } }, 201, requestId);
+    }
+
     if (url.pathname === "/api/automations" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
