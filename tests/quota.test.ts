@@ -14,7 +14,7 @@ describe("atomic daily AI quota reservation", () => {
       hardLimit: 20,
     }));
     const bind = vi.fn(() => ({ first }));
-    const prepare = vi.fn(() => ({ bind }));
+    const prepare = vi.fn((_sql: string) => ({ bind }));
     const db = { prepare } as never;
 
     const result = await reserveDailyRequest(
