@@ -192,6 +192,14 @@ describe("evaluatePolicy", () => {
     }).effect).toBe("allow");
   });
 
+  it("restricts organization invitation and project membership management to owners and admins", () => {
+    expect(evaluatePolicy({ actorId: "owner-1", role: "owner", action: "member.manage" }).effect).toBe("allow");
+    expect(evaluatePolicy({ actorId: "admin-1", role: "admin", action: "member.manage" }).effect).toBe("allow");
+    expect(evaluatePolicy({ actorId: "manager-1", role: "manager", action: "member.manage" }).effect).toBe("deny");
+    expect(evaluatePolicy({ actorId: "member-1", role: "member", action: "member.manage" }).effect).toBe("deny");
+    expect(evaluatePolicy({ actorId: "viewer-1", role: "viewer", action: "member.manage" }).effect).toBe("deny");
+  });
+
   it("does not allow agents to manage organization membership", () => {
     expect(evaluatePolicy({
       actorId: "agent-1",
