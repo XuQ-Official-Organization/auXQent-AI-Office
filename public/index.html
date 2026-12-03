@@ -159,6 +159,16 @@
       <dialog id="conversation-dialog" class="modal conversation-modal" aria-labelledby="conversation-dialog-title">
         <section class="modal-card">
           <div class="panel-heading"><div><p class="eyebrow">INTERNAL MESSENGER</p><h2 id="conversation-dialog-title">Conversation</h2></div><button type="button" class="icon-button" id="close-conversation" aria-label="Close">×</button></div>
+          <details class="participant-panel">
+            <summary>Participants</summary>
+            <div id="conversation-participants" class="record-list" aria-live="polite">Loading participants…</div>
+            <form id="conversation-participant-form" class="inline-form">
+              <label class="field-label" for="conversation-participant-id">Organization member ID</label>
+              <input id="conversation-participant-id" maxlength="64" placeholder="Member ID" required>
+              <button type="submit" class="button button-quiet" id="add-conversation-participant">Add participant</button>
+              <p id="conversation-participant-error" class="form-error" role="alert"></p>
+            </form>
+          </details>
           <div id="conversation-messages" class="conversation-messages" aria-live="polite"></div>
           <form id="conversation-message-form" class="conversation-compose">
             <label class="field-label" for="conversation-message">Message</label>
