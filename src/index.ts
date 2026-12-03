@@ -812,12 +812,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         env.DB.prepare("SELECT COUNT(*) AS count FROM tasks WHERE organization_id = ? AND status = 'failed'").bind(member.organizationId).first<{ count: number }>(),
         env.DB.prepare("SELECT COUNT(*) AS count FROM incidents WHERE organization_id = ? AND status <> 'resolved'").bind(member.organizationId).first<{ count: number }>(),
       ]);
-      return json({ status: "reachable", checks: [
+      const checks = [
         { key: "database", status: database?.ok === 1 ? "healthy" : "error" },
         { key: "expired_task_leases", status: (staleLeases?.count ?? 0) === 0 ? "healthy" : "warning", count: staleLeases?.count ?? 0 },
         { key: "failed_tasks", status: (failedTasks?.count ?? 0) === 0 ? "healthy" : "warning", count: failedTasks?.count ?? 0 },
         { key: "open_incidents", status: (openIncidents?.count ?? 0) === 0 ? "healthy" : "warning", count: openIncidents?.count ?? 0 },
-      ], generatedAt: new Date().toISOString() }, 200, requestId);
+      ];
+      return json({ status: "reachable", checks, items: checks.map((check) => ({ metric: check.key, status: check.status, count: "count" in check ? check.count : null })), generatedAt: new Date().toISOString() }, 200, requestId);
     }
 
     if (url.pathname === "/api/notifications" && request.method === "GET") {
