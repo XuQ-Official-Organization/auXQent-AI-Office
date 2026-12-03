@@ -1,0 +1,206 @@
+export interface AutomationRunRow {
+  id: string;
+  organizationId: string;
+  automationId: string;
+  triggerPayload: string;
+  attemptCount: number;
+  maxAttempts: number;
+  leaseExpiresAt: string;
+  leaseToken: string;
+}
+
+interface RunStatement {
+  bind(...values: unknown[]): RunStatement;
+}
+
+interface RunBatchResult {
+  results?: unknown[];
+  meta?: { changes?: number };
+}
+
+export interface AutomationRunDatabase {
+  prepare(sql: string): RunStatement;
+  batch(statements: RunStatement[]): Promise<RunBatchResult[]>;
+}
+
+/**
+ * Atomically claims one pending run for an active automation in an active
+ * organization. Claiming is infrastructure only: action_config is never read
+ * or executed by this module.
+ */
+export async function claimNextAutomationRun(
+  db: AutomationRunDatabase,
+  organizationId: string,
+  workerId: string,
+  now = new Date().toISOString(),
+  leaseSeconds = 90,
+): Promise<AutomationRunRow | null> {
+  if (!organizationId || organizationId.length > 128 || !workerId || workerId.length > 128) {
+    throw new Error("Automation run claim identity is invalid.");
+  }
+  const nowMs = Date.parse(now);
+  if (!Number.isFinite(nowMs) || !Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 3600) {
+    throw new Error("Automation run lease time or duration is invalid.");
+  }
+  const leaseExpiresAt = new Date(nowMs + leaseSeconds * 1000).toISOString();
+  const leaseToken = crypto.randomUUID();
+  const attemptId = crypto.randomUUID();
+  const auditId = crypto.randomUUID();
+
+  const results = await db.batch([
+    db.prepare(`UPDATE automation_runs
+      SET status = 'running', attempt_count = attempt_count + 1,
+          lease_owner = ?, lease_token = ?, lease_expires_at = ?,
+          heartbeat_at = ?, started_at = COALESCE(started_at, ?)
+      WHERE id = (
+        SELECT r.id
+          FROM automation_runs r
+          JOIN automations a
+            ON a.id = r.automation_id AND a.organization_id = r.organization_id
+          JOIN organizations o ON o.id = r.organization_id
+         WHERE r.organization_id = ? AND r.status = 'pending'
+           AND (r.available_at IS NULL OR r.available_at <= ?)
+           AND r.attempt_count < r.max_attempts
+           AND a.status = 'active' AND o.status = 'active'
+         ORDER BY r.created_at ASC, r.id ASC LIMIT 1
+      )
+        AND organization_id = ? AND status = 'pending'
+      RETURNING id, organization_id AS organizationId,
+                automation_id AS automationId, trigger_payload AS triggerPayload,
+                attempt_count AS attemptCount, max_attempts AS maxAttempts,
+                lease_expires_at AS leaseExpiresAt, lease_token AS leaseToken`)
+      .bind(workerId, leaseToken, leaseExpiresAt, now, now, organizationId, now, organizationId),
+    db.prepare(`INSERT INTO automation_run_attempts
+      (id, organization_id, run_id, attempt_number, worker_id, status, started_at, heartbeat_at)
+      SELECT ?, organization_id, id, attempt_count, ?, 'running', ?, ?
+        FROM automation_runs
+       WHERE organization_id = ? AND lease_token = ? AND status = 'running'`)
+      .bind(attemptId, workerId, now, now, organizationId, leaseToken),
+    db.prepare(`INSERT INTO audit_events
+      (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+       outcome, correlation_id, metadata_json)
+      SELECT ?, organization_id, 'system', ?, 'automation.run.claimed',
+             'automation_run', id, 'allowed', id, ?
+        FROM automation_runs
+       WHERE organization_id = ? AND lease_token = ? AND status = 'running'`)
+      .bind(auditId, workerId, JSON.stringify({ leaseExpiresAt, executionEnabled: false }), organizationId, leaseToken),
+  ]);
+
+  if (results[1]?.meta?.changes !== 1 || results[2]?.meta?.changes !== 1) {
+    throw new Error("Automation run claim transaction was incomplete.");
+  }
+  return (results[0]?.results?.[0] as AutomationRunRow | undefined) ?? null;
+}
+
+/** Extend a run lease only while the same token owns a live run. */
+export async function heartbeatAutomationRun(
+  db: AutomationRunDatabase,
+  organizationId: string,
+  leaseToken: string,
+  now = new Date().toISOString(),
+  leaseSeconds = 90,
+): Promise<boolean> {
+  if (!organizationId || organizationId.length > 128 || !leaseToken || leaseToken.length > 128) {
+    throw new Error("Automation run lease identity is invalid.");
+  }
+  const nowMs = Date.parse(now);
+  if (!Number.isFinite(nowMs) || !Number.isInteger(leaseSeconds) || leaseSeconds < 15 || leaseSeconds > 3600) {
+    throw new Error("Automation run lease time or duration is invalid.");
+  }
+  const expiresAt = new Date(nowMs + leaseSeconds * 1000).toISOString();
+  const results = await db.batch([
+    db.prepare(`UPDATE automation_runs
+      SET lease_expires_at = ?, heartbeat_at = ?
+      WHERE organization_id = ? AND lease_token = ?
+        AND status = 'running' AND lease_expires_at > ?
+      RETURNING id`)
+      .bind(expiresAt, now, organizationId, leaseToken, now),
+    db.prepare(`UPDATE automation_run_attempts
+      SET heartbeat_at = ?
+      WHERE organization_id = ?
+        AND run_id = (SELECT id FROM automation_runs
+          WHERE organization_id = ? AND lease_token = ? AND lease_expires_at = ?)
+        AND attempt_number = (SELECT attempt_count FROM automation_runs
+          WHERE organization_id = ? AND lease_token = ? AND lease_expires_at = ?)
+        AND status = 'running'`)
+      .bind(now, organizationId, organizationId, leaseToken, expiresAt, organizationId, leaseToken, expiresAt),
+  ]);
+  return (results[0]?.results?.length ?? 0) === 1 && results[1]?.meta?.changes === 1;
+}
+
+/** Mark a claimed run successful only while its lease is still live. */
+export async function completeAutomationRun(
+  db: AutomationRunDatabase,
+  organizationId: string,
+  leaseToken: string,
+  summary: string,
+  now = new Date().toISOString(),
+): Promise<boolean> {
+  if (!organizationId || organizationId.length > 128 || !leaseToken || leaseToken.length > 128 ||
+      typeof summary !== "string" || summary.length > 4000 || !Number.isFinite(Date.parse(now))) {
+    throw new Error("Automation run completion input is invalid.");
+  }
+  const results = await db.batch([
+    db.prepare(`UPDATE automation_run_attempts SET status = 'succeeded', finished_at = ?, heartbeat_at = ?
+      WHERE organization_id = ?
+        AND run_id = (SELECT id FROM automation_runs WHERE organization_id = ?
+          AND lease_token = ? AND status = 'running' AND lease_expires_at > ?)
+        AND attempt_number = (SELECT attempt_count FROM automation_runs WHERE organization_id = ?
+          AND lease_token = ? AND status = 'running' AND lease_expires_at > ?)
+        AND status = 'running'`)
+      .bind(now, now, organizationId, organizationId, leaseToken, now, organizationId, leaseToken, now),
+    db.prepare(`UPDATE automation_runs
+      SET status = 'succeeded', result_summary = ?, finished_at = ?,
+          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL, heartbeat_at = ?
+      WHERE organization_id = ? AND lease_token = ?
+        AND status = 'running' AND lease_expires_at > ?
+      RETURNING id`)
+      .bind(summary, now, now, organizationId, leaseToken, now),
+  ]);
+  return results[0]?.meta?.changes === 1 && (results[1]?.results?.length ?? 0) === 1;
+}
+
+/**
+ * Record a failed attempt and schedule bounded retry. No action execution is
+ * performed here; callers must never pass raw automation instructions to it.
+ */
+export async function failAutomationRun(
+  db: AutomationRunDatabase,
+  organizationId: string,
+  leaseToken: string,
+  errorCode: string,
+  errorMessage: string,
+  now = new Date().toISOString(),
+  retryDelaySeconds = 60,
+): Promise<"pending" | "failed" | null> {
+  if (!organizationId || organizationId.length > 128 || !leaseToken || leaseToken.length > 128 ||
+      !/^[A-Z0-9_.-]{1,64}$/i.test(errorCode) || typeof errorMessage !== "string" ||
+      errorMessage.length > 2000 || !Number.isFinite(Date.parse(now)) ||
+      !Number.isInteger(retryDelaySeconds) || retryDelaySeconds < 5 || retryDelaySeconds > 86400) {
+    throw new Error("Automation run failure input is invalid.");
+  }
+  const availableAt = new Date(Date.parse(now) + retryDelaySeconds * 1000).toISOString();
+  const results = await db.batch([
+    db.prepare(`UPDATE automation_run_attempts
+      SET status = 'failed', finished_at = ?, error_code = ?, error_message = ?
+      WHERE organization_id = ?
+        AND run_id = (SELECT id FROM automation_runs WHERE organization_id = ?
+          AND lease_token = ? AND status = 'running' AND lease_expires_at > ?)
+        AND attempt_number = (SELECT attempt_count FROM automation_runs WHERE organization_id = ?
+          AND lease_token = ? AND status = 'running' AND lease_expires_at > ?)
+        AND status = 'running'`)
+      .bind(now, errorCode, errorMessage, organizationId, organizationId, leaseToken, now, organizationId, leaseToken, now),
+    db.prepare(`UPDATE automation_runs
+      SET status = CASE WHEN attempt_count < max_attempts THEN 'pending' ELSE 'failed' END,
+          available_at = CASE WHEN attempt_count < max_attempts THEN ? ELSE available_at END,
+          error_code = ?, result_summary = ?, finished_at = ?,
+          lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL
+      WHERE organization_id = ? AND lease_token = ?
+        AND status = 'running' AND lease_expires_at > ?
+      RETURNING status`)
+      .bind(availableAt, errorCode, errorMessage, now, organizationId, leaseToken, now),
+  ]);
+  if (results[0]?.meta?.changes !== 1) return null;
+  const status = (results[1]?.results?.[0] as { status?: string } | undefined)?.status;
+  return status === "pending" || status === "failed" ? status : null;
+}
