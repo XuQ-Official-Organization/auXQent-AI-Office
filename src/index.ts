@@ -861,6 +861,76 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ items: providers.results, models: models.results, usage: usage.results, executionEnabled: false }, 200, requestId);
     }
 
+    if (url.pathname === "/api/mcp/servers" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send MCP server metadata as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = await request.json();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const name = typeof input.name === "string" ? input.name.trim() : "";
+      const endpoint = typeof input.endpoint === "string" ? input.endpoint.trim() : "";
+      let parsedEndpoint: URL;
+      try { parsedEndpoint = new URL(endpoint); } catch { return error("INVALID_MCP_ENDPOINT", "Provide a valid HTTPS endpoint.", 400, requestId); }
+      const host = parsedEndpoint.hostname.toLowerCase();
+      const privateHost = host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") ||
+        /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
+        /^172\.(1[6-9]|2[0-9]|3[01])\./.test(host) || host === "::1" || host === "[::1]";
+      if (!name || name.length > 120 || parsedEndpoint.protocol !== "https:" || parsedEndpoint.username || parsedEndpoint.password || privateHost) return error("INVALID_MCP_ENDPOINT", "MCP endpoints must use HTTPS, contain no embedded credentials, and not target localhost or common private network hosts.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "organization.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const id = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO mcp_servers (id, organization_id, name, endpoint, status) VALUES (?, ?, ?, ?, 'disabled')").bind(id, member.organizationId, name, parsedEndpoint.toString()),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'mcp.server.register', 'mcp_server', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ endpointHost: host, status: "disabled" })),
+      ]);
+      return json({ server: { id, name, endpoint: parsedEndpoint.toString(), status: "disabled" }, executionEnabled: false }, 201, requestId);
+    }
+
+    const mcpToolsMatch = url.pathname.match(/^\/api\/mcp\/servers\/([^/]+)\/tools$/);
+    if (mcpToolsMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send MCP tool metadata as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) return error("BODY_TOO_LARGE", "The MCP tool manifest exceeds the 16 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const toolKey = typeof input.toolKey === "string" ? input.toolKey.trim() : "";
+      const displayName = typeof input.displayName === "string" ? input.displayName.trim() : "";
+      const schema = input.schema === undefined ? {} : input.schema;
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(toolKey) || !displayName || displayName.length > 120 ||
+          !schema || typeof schema !== "object" || Array.isArray(schema)) return error("INVALID_MCP_TOOL", "Provide a valid tool key, display name, and JSON object schema.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "organization.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const serverId = mcpToolsMatch[1]!;
+      const server = await env.DB.prepare("SELECT id FROM mcp_servers WHERE id = ? AND organization_id = ? AND status = 'disabled'").bind(serverId, member.organizationId).first<{ id: string }>();
+      if (!server) return error("MCP_SERVER_NOT_FOUND", "The disabled MCP server was not found in this organization.", 404, requestId);
+      const id = crypto.randomUUID();
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO mcp_tools (id, organization_id, server_id, tool_key, display_name, schema_json, enabled, requires_approval) VALUES (?, ?, ?, ?, ?, ?, 0, 1)").bind(id, member.organizationId, serverId, toolKey, displayName, JSON.stringify(schema)),
+          env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+            VALUES (?, ?, 'member', ?, 'mcp.tool.register', 'mcp_tool', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ serverId, toolKey, enabled: false, requiresApproval: true })),
+        ]);
+      } catch {
+        return error("MCP_TOOL_EXISTS", "A tool with this key already exists for the server.", 409, requestId);
+      }
+      return json({ tool: { id, serverId, toolKey, displayName, enabled: false, requiresApproval: true }, executionEnabled: false }, 201, requestId);
+    }
+
     if (url.pathname === "/api/mcp" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "mcp.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
