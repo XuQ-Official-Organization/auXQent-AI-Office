@@ -124,7 +124,8 @@ async function listForOrganization(
                     created_by AS createdBy, created_at AS createdAt
               FROM lessons WHERE organization_id = ?
                 AND (project_id IS NULL OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = lessons.organization_id AND pm.project_id = lessons.project_id)
-                     OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = lessons.organization_id AND pm.project_id = lessons.project_id AND p.owner_member_id = ?))
+                     OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = lessons.organization_id AND pm.project_id = lessons.project_id AND pm.member_id = ?)
+                     OR EXISTS (SELECT 1 FROM projects p WHERE p.id = lessons.project_id AND p.organization_id = lessons.organization_id AND p.owner_member_id = ?))
               ORDER BY created_at DESC LIMIT ?`,
       values: [organizationId, memberId, memberId, safeLimit],
     },
