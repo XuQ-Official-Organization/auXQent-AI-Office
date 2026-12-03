@@ -1691,6 +1691,36 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ project: { id: projectId, name, description, status: "planning", ownerMemberId: member.id, revision: 1 } }, 201, requestId);
     }
 
+    const taskAssignMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/assign$/);
+    if (taskAssignMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send task assignment as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try { const parsed: unknown = await request.json(); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
+      catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
+      const agentId = input.agentId === null ? null : (typeof input.agentId === "string" ? input.agentId : "");
+      if (agentId === "") return error("INVALID_AGENT_ID", "Provide a valid agent ID or null to unassign.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.update" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = taskAssignMatch[1]!;
+      const task = await env.DB.prepare("SELECT status FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ status: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (task.status !== "draft") return error("TASK_NOT_EDITABLE", "Tasks can be assigned only while in draft status.", 409, requestId);
+      if (agentId) {
+        const agent = await env.DB.prepare("SELECT id FROM agents WHERE id = ? AND organization_id = ?").bind(agentId, member.organizationId).first<{ id: string }>();
+        if (!agent) return error("AGENT_NOT_FOUND", "The agent was not found in this organization.", 404, requestId);
+      }
+      await env.DB.batch([
+        env.DB.prepare("UPDATE tasks SET assigned_agent_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND organization_id = ? AND status = 'draft'").bind(agentId, taskId, member.organizationId),
+        env.DB.prepare(`INSERT INTO task_events (id, organization_id, task_id, actor_type, actor_id, event_type, reason, correlation_id)
+          SELECT ?, ?, ?, 'member', ?, 'task.assigned', ?, ? WHERE changes() = 1`).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, agentId || "unassigned", requestId),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          SELECT ?, ?, 'member', ?, 'task.assign', 'task', ?, 'allowed', ?, ? WHERE changes() = 1`).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ agentId })),
+      ]);
+      return json({ task: { id: taskId, assignedAgentId: agentId } }, 200, requestId);
+    }
+
     const taskDependenciesMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/dependencies$/);
     if (taskDependenciesMatch && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
