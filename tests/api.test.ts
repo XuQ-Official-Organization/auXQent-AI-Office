@@ -1099,7 +1099,8 @@ describe("HTTP API boundary", () => {
         body: JSON.stringify({
           goal: "Prepare the quarterly report",
           tasks: [
-            { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" },
+            { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics",
+              action: { actionType: "artifact.create_text", payload: { name: "Metrics", content: "Approved internal summary.", artifactType: "text" } } },
             { id: "write", title: "Write report", description: "Summarize metrics.", dependsOn: ["collect"], priority: 4 },
           ],
         }),
@@ -1274,7 +1275,8 @@ describe("HTTP API boundary", () => {
         body: JSON.stringify({
           expectedRevision: 1,
           plan: { goal: "Prepare updated report", tasks: [
-            { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" },
+            { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics",
+          action: { actionType: "artifact.create_text", payload: { name: "Weekly metrics", content: "Verified internal report.", artifactType: "text" } } },
           ] },
         }),
       }),
@@ -1419,6 +1421,10 @@ describe("HTTP API boundary", () => {
     expect(statements.some(sql => sql.includes("INSERT INTO task_dependencies"))).toBe(true);
     expect(statements.filter(sql => sql.includes("central_agent.plan_task_queued"))).toHaveLength(2);
     expect(bindings.some(values => values.includes("ca:plan-1:0"))).toBe(true);
+    expect(bindings.some(values => values.includes("artifact.create_text"))).toBe(true);
+    expect(bindings.some(values => values.includes(JSON.stringify({
+      name: "Weekly metrics", content: "Verified internal report.", artifactType: "text",
+    })))).toBe(true);
   });
 
   it("abandons the active task attempt when an authorized member cancels a running task", async () => {
