@@ -311,6 +311,38 @@ describe("HTTP API boundary", () => {
     expect(body.error.code).toBe("DOCUMENT_NOT_FOUND");
   });
 
+  it("denies project research creation without contributor access", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first() {
+            if (sql.includes("SELECT CASE")) return { allowed: 0 };
+            return { id: "project-1" };
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/research", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ title: "Project research", summary: "Evidence summary", visibility: "project", projectId: "project-1" }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("PROJECT_ACCESS_DENIED");
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
