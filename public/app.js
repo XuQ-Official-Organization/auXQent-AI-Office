@@ -1810,6 +1810,25 @@ $("central-add-task").addEventListener("click", () => {
     $("central-plan-error").textContent = `Unknown dependency task ID: ${unknown.join(", ")}`;
     return;
   }
+  const actionType = $("central-task-action").value;
+  const assignedAgentId = $("central-task-agent").value || null;
+  let action = null;
+  if (actionType === "artifact.create_text") {
+    const artifactName = $("central-task-artifact-name").value.trim();
+    const artifactContent = $("central-task-artifact-content").value;
+    if (!assignedAgentId) {
+      $("central-plan-error").textContent = "Assign this executable task to an active agent first.";
+      return;
+    }
+    if (!artifactName || !artifactContent.trim()) {
+      $("central-plan-error").textContent = "Enter an artifact name and content for the typed action.";
+      return;
+    }
+    action = {
+      actionType: "artifact.create_text",
+      payload: { name: artifactName, content: artifactContent, artifactType: "text" }
+    };
+  }
   const id = `task-${crypto.randomUUID()}`;
   centralPlanTasks.push({
     id,
@@ -1817,11 +1836,15 @@ $("central-add-task").addEventListener("click", () => {
     description,
     dependsOn: dependencies,
     priority: Number($("central-task-priority").value),
-    assignedAgentId: $("central-task-agent").value || null
+    assignedAgentId,
+    ...(action ? { action } : {})
   });
   $("central-task-title").value = "";
   $("central-task-description").value = "";
   $("central-task-dependencies").value = "";
+  $("central-task-action").value = "manual";
+  $("central-task-artifact-name").value = "";
+  $("central-task-artifact-content").value = "";
   $("central-task-title").focus();
   $("central-plan-error").textContent = "";
   renderCentralPlanTasks();
