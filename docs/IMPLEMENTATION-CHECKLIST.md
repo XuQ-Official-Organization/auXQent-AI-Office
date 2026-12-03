@@ -86,7 +86,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Provider registry — IN PROGRESS; owner-only provider/model registration and read UI; entries remain disabled and free-tier unverified, with no credential storage or provider adapter.
 - [ ] Model capability metadata — IN PROGRESS; provider/model metadata is exposed read-only; verified free-tier evidence and configuration workflow remain.
 - [ ] Free-tier eligibility verification
-- [ ] Daily quota accounting
+- [ ] Daily quota accounting — IN PROGRESS; atomic tenant/provider/model/day request reservation helper with a hard-cap conditional upsert and unit tests; provider invocation integration, token-unit accounting, and owner-configured verified limits remain.
 - [ ] Request and output limits
 - [ ] Safe fallback to non-AI workflow only
 - [ ] No paid-provider fallback
@@ -150,6 +150,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Automated UI integrity validation runs in GitHub Actions; CI run #448 (push) and #449 (pull request) passed for commit `6211e1d7`, including TypeScript, browser JavaScript syntax, duplicate/missing HTML ID checks, SQLite migration validation, and unit tests.
 - [x] Automation schedule configuration validation and interval form added; CI run #461 passed for commit `1e6eb4bc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Schedules remain paused and no scheduler/action runtime is enabled.
 - [x] Tenant-scoped task attempt-history API and authorization tests added; CI run #468 passed for commit `8c6880dc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests).
+- [x] Atomic daily AI request quota reservation helper and boundary tests added; CI run #477 passed for commit `7cea3caf` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Provider adapter integration and token accounting remain incomplete.
 - [x] CI migration validator runs every SQL migration against ephemeral SQLite and checks the operational schema.
 - [x] Pure orchestration primitives for dependency graph validation/order, bounded retry backoff, lease expiry, and quota guards have unit tests.
 - [x] Tenant-scoped milestone list/create/status-update APIs and project milestone UI.
