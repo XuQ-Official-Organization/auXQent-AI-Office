@@ -127,10 +127,7 @@ if (host) {
     }
 
     function arrangeAgents(list = []) {
-      while (agentsGroup.children.length) {
-        const item = agentsGroup.children.pop();
-        agentsGroup.remove(item);
-      }
+      while (agentsGroup.children.length) agentsGroup.remove(agentsGroup.children[0]);
       const count = Math.max(4, Math.min(8, list.length || 4));
       const positions = [
         [-5.1, -3.7], [-1.8, -4.6], [1.8, -4.6], [5.1, -3.7],
@@ -191,7 +188,7 @@ if (host) {
       brainGroup.rotation.x = Math.sin(t * 0.28) * 0.08;
       core.scale.setScalar(1 + Math.sin(t * 1.6) * 0.035);
       agentsGroup.children.forEach((desk, index) => {
-        const orb = desk.children[6];
+        const orb = desk.children[7];
         if (orb) orb.position.y = 1.72 + Math.sin(t * 1.4 + index) * 0.055;
       });
       controls.update();
