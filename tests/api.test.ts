@@ -85,7 +85,7 @@ describe("HTTP API boundary", () => {
     };
     const response = await worker.fetch(
       new Request("https://nexus.example.test/api/analytics/overview"),
-      { ...env, DB: database } as never,
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
