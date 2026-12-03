@@ -128,7 +128,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 ## M. Verification and release
 - [ ] Unit tests
-- [ ] API/integration tests — PARTIAL; `tests/api.test.ts` now exercises authenticated member resolution, cross-origin mutation rejection, and missing-session denial. Broader endpoint integration and cross-tenant tests remain.
+- [ ] API/integration tests — PARTIAL; `tests/api.test.ts` exercises authenticated member resolution, cross-origin mutation rejection, missing-session denial, and tenant-scoped analytics/monitoring SQL bindings (5 API tests total). Broad mutation endpoint integration and adversarial cross-tenant tests remain.
 - [ ] Database migration tests — IN PROGRESS; CI applies all migration SQL to an ephemeral SQLite database for schema smoke validation; D1 runtime compatibility and migration application are not yet verified.
 - [ ] Queue/task lifecycle tests
 - [ ] Authorization and tenant-isolation tests
@@ -159,8 +159,8 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Conversation participant management, membership-aware message access, and notification creation/read APIs.
 - [x] Analytics, database/task monitoring, incident lifecycle, audit explorer, and AI Offices directory APIs with initial views.
 - [x] Owner-only provider/model and MCP server/tool registration surfaces; provider/model records are disabled and free-tier unverified; MCP servers/tools remain disabled and are never executed.
-- [x] Manual UI integrity check on the current branch: 262 HTML IDs, 229 unique JavaScript ID references, zero missing references.
-- [x] CI runs #298/#299 passed for `024cf03e`; #300/#302 passed for checklist commit `7b2bcbcc`; #303 passed for `293b85a7` with HTTP API boundary tests; #314 passed for `ccbd14bb` with security-header assertions; #316/#317 passed for role-restricted navigation at `dc5576f8`; #320 passed for current checklist/security-header code at `1175bbc7`. Checks cover TypeScript, browser JavaScript syntax, SQLite migration validation, and unit tests.
+- [x] Manual UI integrity check on the current branch: 262 unique HTML IDs, 229 unique JavaScript ID references, zero missing references.
+- [x] CI runs #298/#299 passed for `024cf03e`; #300/#302 passed for checklist commit `7b2bcbcc`; #303 passed for `293b85a7` with HTTP API boundary tests; #314 passed for `ccbd14bb` with security-header assertions; #316/#317 passed for role-restricted navigation at `dc5576f8`; #320 passed for security-header/checklist code at `1175bbc7`; #328 passed for `165ab15f` with 37 unit/API tests including tenant-scoped analytics and monitoring query checks. Checks cover TypeScript, browser JavaScript syntax, SQLite migration validation, and unit tests.
 - [ ] Browser/E2E tests, request-level API integration tests, tenant-isolation tests, accessibility checks, and mobile-device testing remain unverified.
 - [ ] Database migrations have not been applied to an actual D1 database.
 - [ ] No task queue producer/consumer, worker lease/retry/recovery runtime, central-agent planning/delegation runtime, AI provider invocation adapter, automation scheduler/executor, MCP execution runtime, data export/retention worker, or automated alert delivery exists yet.
