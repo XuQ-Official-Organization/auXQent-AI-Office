@@ -996,9 +996,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
               targetId: approval.targetId, queuedTaskCount: validation.tasks.length, executionEnabled: false }),
             approval.targetId, member.organizationId, approvedPlan.revision + 1));
           const updateResults = await env.DB.batch(decisionStatements);
-          if (updateResults[0]?.meta.changes !== 1 || updateResults[1]?.meta.changes !== 1 ||
-              updateResults.slice(2, 2 + validation.tasks.length).some(result => result.meta.changes !== 1)) {
-            return error("PLAN_APPROVAL_CONFLICT", "The approval or task queue transaction could not be completed safely.", 409, requestId);
+          if (updateResults.length !== decisionStatements.length ||
+              updateResults.some(result => result.meta.changes !== 1)) {
+            return error("PLAN_APPROVAL_CONFLICT", "The approval, task, dependency, event, or audit transaction could not be completed safely.", 409, requestId);
           }
           return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id },
             queuedTaskIds, queuedTaskCount: queuedTaskIds.length, executionEnabled: false }, 200, requestId);
