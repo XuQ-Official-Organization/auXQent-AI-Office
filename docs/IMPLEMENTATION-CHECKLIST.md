@@ -50,7 +50,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Bounded retries and backoff — PARTIAL; pure bounded backoff helper is tested, but no execution retry worker.
 - [ ] Cancellation and timeout
 - [ ] Dead-letter/recovery handling
-- [ ] Task result and artifact provenance — IN PROGRESS; tenant-scoped artifact create/list APIs with SHA-256 and provenance, event history, and task detail UI; agent-produced artifacts and E2E tests remain.
+- [ ] Task result and artifact provenance — IN PROGRESS; tenant-scoped artifact create/list APIs with SHA-256 and provenance, event history, task detail UI, and tenant/project-scoped attempt-history API; worker-produced artifacts, lease lifecycle, and E2E tests remain.
 
 ## F. AI Office experience
 - [ ] Office overview/dashboard
@@ -149,6 +149,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Repository identity and isolated working branch verified.
 - [x] Automated UI integrity validation runs in GitHub Actions; CI run #448 (push) and #449 (pull request) passed for commit `6211e1d7`, including TypeScript, browser JavaScript syntax, duplicate/missing HTML ID checks, SQLite migration validation, and unit tests.
 - [x] Automation schedule configuration validation and interval form added; CI run #461 passed for commit `1e6eb4bc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Schedules remain paused and no scheduler/action runtime is enabled.
+- [x] Tenant-scoped task attempt-history API and authorization tests added; CI run #468 passed for commit `8c6880dc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests).
 - [x] CI migration validator runs every SQL migration against ephemeral SQLite and checks the operational schema.
 - [x] Pure orchestration primitives for dependency graph validation/order, bounded retry backoff, lease expiry, and quota guards have unit tests.
 - [x] Tenant-scoped milestone list/create/status-update APIs and project milestone UI.
