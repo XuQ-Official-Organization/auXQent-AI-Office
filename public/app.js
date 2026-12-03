@@ -75,6 +75,7 @@ async function apiRequest(path, method, payload) {
 
 let centralPlanTasks = [];
 let centralActiveAgents = [];
+let editingCentralPlan = null;
 
 function renderCentralPlanTasks() {
   const list = $("central-plan-task-list");
@@ -175,6 +176,32 @@ function renderCentralPlans(plans) {
     });
     actions.append(view);
     if (plan.status === "draft") {
+      const edit = document.createElement("button");
+      edit.type = "button";
+      edit.className = "button button-quiet";
+      edit.textContent = "Edit draft";
+      edit.addEventListener("click", async () => {
+        edit.disabled = true;
+        try {
+          const result = await api(`/api/central-agent/plans/${encodeURIComponent(plan.id)}`);
+          editingCentralPlan = { id: plan.id, revision: result.plan.revision };
+          $("central-plan-goal").value = result.plan.goal;
+          centralPlanTasks = (result.plan.tasks || []).map(task => ({
+            id: task.id,
+            title: task.title,
+            description: task.description || "",
+            dependsOn: Array.isArray(task.dependsOn) ? task.dependsOn : [],
+            priority: task.priority,
+            assignedAgentId: task.assignedAgentId || null
+          }));
+          $("central-save-plan").textContent = "Save draft changes";
+          $("central-cancel-edit").hidden = false;
+          $("central-plan-error").textContent = "";
+          renderCentralPlanTasks();
+          $("central-plan-goal").focus();
+        } catch (error) { setNotice("Could not open draft", error.message, "error"); }
+        finally { edit.disabled = false; }
+      });
       const approve = document.createElement("button");
       approve.type = "button";
       approve.className = "button button-quiet";
@@ -204,7 +231,7 @@ function renderCentralPlans(plans) {
           await loadCentralAgent();
         } catch (error) { setNotice("Cancellation failed", error.message, "error"); cancel.disabled = false; }
       });
-      actions.append(approve, cancel);
+      actions.append(edit, approve, cancel);
     }
     row.append(detail, actions);
     list.append(row);
@@ -1811,18 +1838,39 @@ $("central-plan-form").addEventListener("submit", async (event) => {
       goal: $("central-plan-goal").value.trim(),
       tasks: centralPlanTasks
     };
-    await apiRequest("/api/central-agent/plans/validate", "POST", payload);
-    await apiRequest("/api/central-agent/plans", "POST", payload);
+    if (editingCentralPlan) {
+      await apiRequest(`/api/central-agent/plans/${encodeURIComponent(editingCentralPlan.id)}`, "PATCH", {
+        expectedRevision: editingCentralPlan.revision,
+        plan: payload
+      });
+      setNotice("Draft plan updated", "The revised plan is saved. It remains unapproved and unexecuted.", "success");
+    } else {
+      await apiRequest("/api/central-agent/plans/validate", "POST", payload);
+      await apiRequest("/api/central-agent/plans", "POST", payload);
+      setNotice("Draft plan saved", "The plan is stored for review. It has not been approved or executed.", "success");
+    }
+    editingCentralPlan = null;
     centralPlanTasks = [];
     $("central-plan-form").reset();
+    $("central-save-plan").textContent = "Validate and save draft";
+    $("central-cancel-edit").hidden = true;
     renderCentralPlanTasks();
-    setNotice("Draft plan saved", "The plan is stored for review. It has not been approved or executed.", "success");
     await loadCentralAgent();
   } catch (error) {
     $("central-plan-error").textContent = error.message;
   } finally {
     submit.disabled = false;
   }
+});
+
+$("central-cancel-edit").addEventListener("click", () => {
+  editingCentralPlan = null;
+  centralPlanTasks = [];
+  $("central-plan-form").reset();
+  $("central-save-plan").textContent = "Validate and save draft";
+  $("central-cancel-edit").hidden = true;
+  $("central-plan-error").textContent = "";
+  renderCentralPlanTasks();
 });
 
 $("central-refresh-plans").addEventListener("click", async () => {
