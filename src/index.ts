@@ -1518,8 +1518,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "conversation.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
       const conversationId = conversationParticipantsMatch[1]!;
-      const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string }>();
+      const conversation = await env.DB.prepare("SELECT id, project_id AS projectId FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string; projectId: string | null }>();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      if (conversation.projectId && !(await projectAccessAllowed(env, member.organizationId, conversation.projectId, member, "read"))) return error("CONVERSATION_NOT_FOUND", "The conversation was not found or is not accessible.", 404, requestId);
       const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?").bind(member.organizationId, conversationId).first<{ count: number }>();
       const isParticipant = await env.DB.prepare("SELECT 1 AS ok FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?").bind(member.organizationId, conversationId, member.id).first();
       if ((participantCount?.count ?? 0) > 0 && !isParticipant && !["owner", "admin"].includes(member.role)) return error("CONVERSATION_ACCESS_DENIED", "You are not a participant in this conversation.", 403, requestId);
@@ -1540,11 +1541,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
       const targetId = typeof input.memberId === "string" ? input.memberId : "";
       if (!targetId) return error("INVALID_PARTICIPANT", "Provide an organization member ID.", 400, requestId);
-      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
-      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
       const conversationId = conversationParticipantsMatch[1]!;
-      const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string }>();
+      const conversation = await env.DB.prepare("SELECT id, created_by AS createdBy, project_id AS projectId FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string; createdBy: string; projectId: string | null }>();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const canManageParticipants = ["owner", "admin"].includes(member.role) || conversation.createdBy === member.id;
+      if (!canManageParticipants) return error("CONVERSATION_MANAGEMENT_DENIED", "Only organization owners, admins, or the conversation creator may change participants.", 403, requestId);
+      if (conversation.projectId && !(await projectAccessAllowed(env, member.organizationId, conversation.projectId, member, "write"))) return error("CONVERSATION_NOT_FOUND", "The conversation was not found or is not accessible.", 404, requestId);
       const target = await env.DB.prepare(`SELECT m.id FROM members m JOIN organization_members om ON om.member_id = m.id
         WHERE m.id = ? AND m.status = 'active' AND om.organization_id = ? AND om.status = 'active'`)
         .bind(targetId, member.organizationId).first<{ id: string }>();
@@ -1564,10 +1566,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (removeParticipantMatch && request.method === "DELETE") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
-      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
-      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
       const conversationId = removeParticipantMatch[1]!;
       const targetId = removeParticipantMatch[2]!;
+      const conversation = await env.DB.prepare("SELECT id, created_by AS createdBy, project_id AS projectId FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string; createdBy: string; projectId: string | null }>();
+      if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const canManageParticipants = ["owner", "admin"].includes(member.role) || conversation.createdBy === member.id;
+      if (!canManageParticipants) return error("CONVERSATION_MANAGEMENT_DENIED", "Only organization owners, admins, or the conversation creator may change participants.", 403, requestId);
+      if (conversation.projectId && !(await projectAccessAllowed(env, member.organizationId, conversation.projectId, member, "write"))) return error("CONVERSATION_NOT_FOUND", "The conversation was not found or is not accessible.", 404, requestId);
       const result = await env.DB.prepare("DELETE FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?")
         .bind(member.organizationId, conversationId, targetId).run();
       if (result.meta.changes !== 1) return error("PARTICIPANT_NOT_FOUND", "The conversation participant was not found.", 404, requestId);
