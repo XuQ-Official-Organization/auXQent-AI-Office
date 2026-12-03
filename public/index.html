@@ -375,5 +375,19 @@
           <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-research">Save research</button></div><p id="research-form-error" class="form-error" role="alert"></p>
         </form>
       </dialog>
+      <dialog id="task-detail-dialog" class="modal" aria-labelledby="task-detail-title">
+        <section class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">TASK ENGINE</p><h2 id="task-detail-title">Task details</h2></div><button type="button" class="icon-button" id="close-task-detail" aria-label="Close">×</button></div>
+          <input type="hidden" id="task-detail-id">
+          <h3>Artifacts</h3><div id="task-artifact-list" class="record-list">Loading artifacts…</div>
+          <h3>Task history</h3><div id="task-event-list" class="record-list">Loading events…</div>
+          <form id="task-artifact-form">
+            <label class="field-label" for="task-artifact-name">Artifact name</label><input id="task-artifact-name" maxlength="160" required>
+            <label class="field-label" for="task-artifact-content">Text content</label><textarea id="task-artifact-content" maxlength="48000" rows="4" required></textarea>
+            <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-task-artifact">Save artifact</button></div>
+            <p id="task-artifact-error" class="form-error" role="alert"></p>
+          </form>
+        </section>
+      </dialog>
 </body>
 </html>
