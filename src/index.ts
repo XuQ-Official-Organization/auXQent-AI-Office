@@ -2087,7 +2087,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const title = typeof input.title === "string" ? input.title.trim() : "";
       const content = typeof input.content === "string" ? input.content.trim() : "";
       const category = typeof input.category === "string" ? input.category.trim() : "general";
-      const visibility = input.visibility === "private" ? "private" : input.visibility === "organization" ? "organization" : "";
+      const visibility = input.visibility === "private" ? "private" : input.visibility === "organization" ? "organization" : input.visibility === "project" ? "project" : "";
       const projectId = typeof input.projectId === "string" && input.projectId.trim() ? input.projectId.trim() : null;
       const sourceUrl = typeof input.sourceUrl === "string" && input.sourceUrl.trim() ? input.sourceUrl.trim() : null;
       const sourceLabel = typeof input.sourceLabel === "string" && input.sourceLabel.trim() ? input.sourceLabel.trim() : null;
