@@ -19,6 +19,10 @@ describe("atomic D1 task claiming", () => {
           organizationId: "org-1",
           title: "Build report",
           description: "",
+          actionType: "artifact.create_text",
+          actionPayloadJson: JSON.stringify({ name: "Metrics", content: "Validated.", artifactType: "text" }),
+          actionSchemaVersion: 1,
+          assignedAgentId: "agent-1",
           priority: 4,
           attemptCount: 1,
           maxAttempts: 3,
@@ -37,6 +41,9 @@ describe("atomic D1 task claiming", () => {
     expect(statements[0]!.sql).toContain("t.status = 'queued'");
     expect(statements[0]!.sql).toContain("o.status = 'active'");
     expect(statements[0]!.sql).toContain("assigned_agent.status = 'active'");
+    expect(statements[0]!.sql).toContain("t.action_type = 'artifact.create_text'");
+    expect(statements[0]!.sql).toContain("task.artifact.create_text");
+    expect(statements[0]!.sql).toContain("action_payload_json AS actionPayloadJson");
     expect(statements[0]!.sql).toContain("RETURNING");
     expect(statements[1]!.sql).toContain("INSERT INTO task_attempts");
     expect(statements[2]!.sql).toContain("INSERT INTO task_events");
@@ -52,7 +59,8 @@ describe("atomic D1 task claiming", () => {
       batch: vi.fn(async () => [{
         results: [{
           id: "task-1", organizationId: "org-1", title: "Build report", description: "",
-          priority: 4, attemptCount: 1, maxAttempts: 3,
+          actionType: "artifact.create_text", actionPayloadJson: "{}", actionSchemaVersion: 1,
+          assignedAgentId: "agent-1", priority: 4, attemptCount: 1, maxAttempts: 3,
           leaseExpiresAt: "2026-12-03T10:01:00.000Z", leaseToken: "lease-token-1",
         }],
       }, { meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 1 } }]),
