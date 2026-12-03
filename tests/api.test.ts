@@ -407,6 +407,34 @@ describe("HTTP API boundary", () => {
     expect(body.error.code).toBe("PROJECT_ACCESS_DENIED");
   });
 
+  it("filters project knowledge search by membership and organization role", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() { return null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/knowledge/search?q=project"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(statements).toHaveLength(1);
+    expect(statements[0]!.sql).toContain("project_members");
+    expect(statements[0]!.sql).toContain("knowledge_documents.project_id");
+    expect(statements[0]!.values).toContain("org-1");
+    expect(statements[0]!.values).toContain("member-1");
+    expect(statements[0]!.values).toContain("owner");
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
