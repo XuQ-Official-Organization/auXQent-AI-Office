@@ -24,6 +24,18 @@ describe("task orchestration primitives", () => {
     ]).valid).toBe(false);
   });
 
+  it("rejects malformed plans, oversized plans, and duplicate dependency edges", () => {
+    expect(validateTaskPlan(null as never).valid).toBe(false);
+    expect(validateTaskPlan([{ id: "a", dependsOn: ["b", "b"], priority: 1 }]).errors)
+      .toContain("Task a has duplicate dependency b");
+    expect(validateTaskPlan([{ id: "a", dependsOn: "b" as never, priority: 1 }]).valid).toBe(false);
+    expect(validateTaskPlan([{ id: " ".repeat(1), dependsOn: [], priority: 1 }]).valid).toBe(false);
+    const oversized = Array.from({ length: 101 }, (_, index) => ({
+      id: `task-${index}`, dependsOn: [], priority: 1,
+    }));
+    expect(validateTaskPlan(oversized).errors).toContain("A task plan cannot contain more than 100 tasks");
+  });
+
   it("applies bounded exponential retry backoff", () => {
     expect(retryDelayMs(1)).toBe(5_000);
     expect(retryDelayMs(2)).toBe(10_000);
