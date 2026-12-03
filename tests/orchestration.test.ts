@@ -105,6 +105,29 @@ describe("Central Agent structured plan validation", () => {
       .toContain("Task collect references an unavailable agent");
   });
 
+  it("accepts only the allowlisted typed artifact action", () => {
+    const typed = structuredClone(validPlan);
+    (typed.tasks[0] as Record<string, unknown>).action = {
+      actionType: "artifact.create_text",
+      payload: { name: "Metrics notes", content: "Validated internal summary.", artifactType: "text" },
+    };
+    const result = validateCentralAgentPlan(typed, ["agent-analytics"]);
+    expect(result.valid).toBe(true);
+    expect(result.tasks[0]?.action?.actionType).toBe("artifact.create_text");
+  });
+
+  it("rejects arbitrary commands, network actions, and malformed artifact payloads", () => {
+    for (const action of [
+      { actionType: "shell.exec", payload: { command: "echo unsafe" } },
+      { actionType: "http.request", payload: { url: "https://example.com" } },
+      { actionType: "artifact.create_text", payload: { name: "x", content: "y", artifactType: "text", extra: true } },
+    ]) {
+      const invalid = structuredClone(validPlan);
+      (invalid.tasks[0] as Record<string, unknown>).action = action;
+      expect(validateCentralAgentPlan(invalid, ["agent-analytics"]).valid).toBe(false);
+    }
+  });
+
   it("rejects cycles, empty goals, oversized descriptions, and hidden task fields", () => {
     const cyclic = structuredClone(validPlan);
     cyclic.tasks[0]!.dependsOn = ["write"];
