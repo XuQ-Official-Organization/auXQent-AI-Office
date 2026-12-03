@@ -23,6 +23,7 @@ describe("atomic D1 task claiming", () => {
           attemptCount: 1,
           maxAttempts: 3,
           leaseExpiresAt: "2026-12-03T10:01:00.000Z",
+          leaseToken: "lease-token-1",
         }],
       }, { meta: { changes: 1 } }, { meta: { changes: 1 } }]),
     };
