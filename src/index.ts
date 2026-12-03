@@ -785,6 +785,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const targetType = typeof input.targetType === "string" ? input.targetType.trim() : "";
       const targetId = typeof input.targetId === "string" ? input.targetId.trim() : "";
       const summary = typeof input.summary === "string" ? input.summary.trim() : "";
+      if ((actionType === "central_agent.plan.execute") !== (targetType === "central_agent_plan")) {
+        return error("INVALID_APPROVAL_TARGET", "Central Agent plan execution approvals must target a central_agent_plan.", 400, requestId);
+      }
       if (!approvalGatedActions.has(actionType) || actionType === "billing.enable") {
         return error("ACTION_NOT_APPROVABLE", "The requested action is not eligible for approval.", 400, requestId);
       }
