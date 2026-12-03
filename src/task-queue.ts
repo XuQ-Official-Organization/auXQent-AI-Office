@@ -282,6 +282,7 @@ export async function failClaimedTask(
       .bind(availableAt, errorCode, errorMessage, now, now, organizationId, leaseToken, now),
   ]);
   const status = (results[2]?.results?.[0] as { status?: string } | undefined)?.status;
+  if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) return null;
   return status === "retry_wait" || status === "failed" ? status : null;
 }
 
