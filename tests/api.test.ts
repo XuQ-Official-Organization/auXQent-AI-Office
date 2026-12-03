@@ -75,7 +75,7 @@ describe("HTTP API boundary", () => {
             statements.push({ sql, values });
             return query;
           },
-          async first() { return { total: 0, active: 0, open: 0, failed: 0, pending: 0 }; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return { total: 0, active: 0, open: 0, failed: 0, pending: 0 }; },
           async all() { return { results: [] }; },
           async run() { return { meta: { changes: 1 } }; },
         };
@@ -105,7 +105,7 @@ describe("HTTP API boundary", () => {
             statements.push({ sql, values });
             return query;
           },
-          async first() { return sql.includes("SELECT 1 AS ok") ? { ok: 1 } : { count: 0 }; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return sql.includes("SELECT 1 AS ok") ? { ok: 1 } : { count: 0 }; },
           async all() { return { results: [] }; },
           async run() { return { meta: { changes: 1 } }; },
         };
@@ -134,7 +134,7 @@ describe("HTTP API boundary", () => {
           const query = {
             bind(...values: unknown[]) { captured = { sql, values }; return query; },
             async all() { return { results: [] }; },
-            async first() { return null; },
+            async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
             async run() { return { meta: { changes: 0 } }; },
           };
           return query;
@@ -163,7 +163,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { statements.push(sql); return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "task-1" };
           },
@@ -193,7 +193,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { statements.push(sql); return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "project-1" };
           },
@@ -223,7 +223,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { statements.push(sql); return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "task-1" };
           },
@@ -257,7 +257,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { statements.push(sql); return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "project-1" };
           },
@@ -290,7 +290,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "doc-1", projectId: "project-1", createdBy: "other-member", visibility: "project" };
           },
@@ -318,7 +318,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "project-1" };
           },
@@ -350,7 +350,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "project-1" };
           },
@@ -382,7 +382,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "project-1" };
           },
@@ -413,7 +413,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
-          async first() { return null; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
           async all() { return { results: [] }; },
           async run() { return { meta: { changes: 0 } }; },
         };
@@ -443,7 +443,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind(...values: unknown[]) { captured = { sql, values }; return query; },
-          async first() { return null; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
           async all() { return { results: [] }; },
           async run() { return { meta: { changes: 0 } }; },
         };
@@ -481,7 +481,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
-          async first() { return { id: "task-1" }; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return { id: "task-1" }; },
           async all() { return { results: attempts }; },
           async run() { return { meta: { changes: 0 } }; },
         };
@@ -513,7 +513,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind() { statements.push(sql); return query; },
-          async first() {
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT CASE")) return { allowed: 0 };
             return { id: "task-1" };
           },
@@ -544,7 +544,7 @@ describe("HTTP API boundary", () => {
         const query = {
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
           async all() { return { results: notifications }; },
-          async first() { return { count: 1 }; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return { count: 1 }; },
           async run() { return { meta: { changes: 1 } }; },
         };
         return query;
@@ -573,7 +573,7 @@ describe("HTTP API boundary", () => {
       prepare(sql: string) {
         const query = {
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
-          async first() { return null; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
           async all() { return { results: [] }; },
           async run() { return { meta: { changes: 1 } }; },
         };
@@ -604,7 +604,7 @@ describe("HTTP API boundary", () => {
         prepare(sql: string) {
           const query = {
             bind() { statements.push(sql); return query; },
-            async first() {
+            async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
               if (sql.includes("SELECT id, created_by AS createdBy")) {
                 return { id: "conversation-1", createdBy: "another-member", projectId: null };
               }
