@@ -2,54 +2,77 @@
 
 **The AI Office of aûXQént** · A product of **XûQ**
 
-XûQ Nexus is the integrated, owner-governed AI Office for the aûXQént Operations Workspace. It brings the organization, AI workforce, Central Agent, task engine, office rooms, Shared Brain, messenger, approvals, automation, provider controls, MCP governance, analytics, monitoring, administration, and security into one coherent system.
+XûQ Nexus is the integrated, owner-governed AI Operations Workspace. Its full product scope covers Organization, Projects, GitHub, AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and Security.
 
-## Product principles
+## Product and operating principles
 
-- Complete product scope: not a demo, MVP, or frontend-only deliverable.
-- Owner-governed execution: AI can propose and coordinate; the backend policy engine decides what is permitted.
-- Zero recurring cost target: free plans and free-eligible AI only. No automatic upgrades or paid-provider fallbacks.
-- Secure by default: deny-by-default permissions, tenant-scoped data, audited approvals, and MCP disabled by default.
-- Android-friendly: browser-first operation; no owner-side terminal requirement.
+- Complete product scope: not an MVP or frontend-only deliverable.
+- Owner-governed execution: model output is untrusted; server-side policy and approval checks govern consequential actions.
+- Zero recurring cost target: free plans and verified free-eligible AI only. No automatic upgrades or paid-provider fallback.
+- Secure by default: deny-by-default authorization, tenant-scoped data, audited mutations, and MCP execution disabled by default.
+- Android-friendly: browser-first owner workflows; no owner-side CLI requirement.
+- No production changes without explicit owner approval.
 
-## Current foundation
+## Repository status
 
-This repository currently contains:
-- Product architecture and complete implementation checklist.
-- Zero-cost operating policy.
-- Initial multi-tenant D1 schema migration.
-- Cloudflare Access JWT verification and organization membership lookup.
-- Tenant-scoped read API foundation.
-- Deny-by-default policy engine and task lifecycle rules.
-- Responsive office UI shell connected to API routes.
-- Backend workflows for organization profile, projects, draft tasks and cancellation, approval records, Shared Brain documents/revisions/search, internal Messenger, and paused automation definitions.
-- Owner-only bootstrap for the initial departments, agents, rooms, and capabilities.
-- 20 unit tests plus CI checks for TypeScript, JavaScript syntax, and SQLite migration schema.
+**Status: IN PROGRESS — NOT PRODUCTION READY.**
 
-**Important:** This remains an incomplete, non-production-ready draft. The latest implementation commit `55780c4d` adds decision and lesson list/create APIs. CI passed TypeScript, JavaScript syntax, SQLite migration schema smoke validation, and all 20 unit tests on that commit. The later checklist documentation commit `a077686d` has not yet received a separate CI run. Queue execution, full orchestrator/agent runtime, provider quota enforcement, complete module workflows, API/tenant-isolation integration tests, live D1/queue verification, accessibility, and security review remain incomplete.
+The active implementation branch is `foundation/xuq-nexus-architecture`; the work is tracked in [draft PR #2](https://github.com/XuQ-Official-Organization/auXQent-AI-Office/pull/2).
 
-## Architecture
+The repository includes:
+- Multi-tenant D1 schema and migration validation.
+- Cloudflare Access JWT verification, active organization membership resolution, role policy checks, and tenant-scoped API operations.
+- Organization bootstrap, organization profile, member/invitation administration, project and project-membership workflows, milestones, tasks, dependencies, artifacts, task events, and attempt history.
+- Approval records and audit events.
+- Shared Brain documents, revisions, research, decisions, and lessons with visibility controls.
+- Internal Messenger, conversation participants, notifications, unread state, and read tracking.
+- Agent directory/configuration surfaces, instruction revisions, and capability metadata.
+- Automation definitions and run-history read API; execution remains disabled.
+- Analytics, monitoring, incident records, audit explorer, data-export requests, and AI Office department/room directory.
+- Security controls including CSRF Origin validation, security headers, and a D1-backed mutation rate limiter.
+- CI checks for TypeScript, browser JavaScript syntax, UI selector integrity, SQLite migration schema, and unit/API-boundary tests.
 
-See:
-- [Architecture](docs/ARCHITECTURE.md)
-- [Implementation checklist](docs/IMPLEMENTATION-CHECKLIST.md)
-- [Zero-cost policy](docs/FREE-TIER-POLICY.md)
-- [Engineering rules](AGENTS.md)
+The implementation checklist is the authoritative source for per-module completion and remaining verification: [docs/IMPLEMENTATION-CHECKLIST.md](docs/IMPLEMENTATION-CHECKLIST.md).
 
-## Runtime
+## Runtime architecture
 
-Target platform: Cloudflare Workers + Static Assets + D1, with Queues and Workers AI used only when needed and only within free quotas.
+Target platform: Cloudflare Workers + Static Assets + D1. Cloudflare Queues and Workers AI may be added only after free-plan eligibility and quota safeguards are verified. The core workspace must remain usable without AI inference.
 
-`wrangler.example.jsonc` is a template. It intentionally contains placeholders and must not be deployed as-is. A real D1 database ID, Cloudflare Access team domain/audience, and approved Worker origin are required before runtime setup.
+`wrangler.example.jsonc` is a template only. It contains placeholders and **must not be deployed as-is**. A real database ID, Access team domain/audience, approved application origin, and environment-specific configuration are required.
+
+No R2 dependency is assumed. No-card and zero-cost constraints are documented in [docs/FREE-TIER-POLICY.md](docs/FREE-TIER-POLICY.md).
+
+## Known release blockers
+
+The following capabilities are not yet complete or operationally verified:
+- Queue dispatch/consumer, task worker lifecycle, leases, heartbeats, retry/recovery, and dead-letter handling.
+- Central Agent planning, structured plan validation, delegation, and authenticated agent execution.
+- Provider invocation adapters with enforced free-tier eligibility, atomic quota reservation/accounting, and safe stop behavior.
+- Automation scheduler and isolated execution workers.
+- MCP execution runtime, endpoint protections, and per-tool grant enforcement. MCP remains disabled.
+- Export and retention workers, plus automated alert delivery.
+- Comprehensive browser/E2E, cross-tenant isolation, accessibility, and real mobile-device testing.
+- Live D1 migration/application verification, isolated staging validation, and independent security review.
+- Reproducible dependency installation with a committed lockfile.
+- Final environment configuration, release-candidate checks, production deployment, and post-deployment verification.
+
+These are release blockers, not completed features. See the checklist and [security threat model](docs/SECURITY-THREAT-MODEL.md).
 
 ## Development checks
 
 - `npm run typecheck`
 - `npm test`
-- CI also checks JavaScript syntax and migration schema compatibility with SQLite.
+- `node --check public/app.js`
+- `node .github/scripts/check-ui-integrity.mjs`
+- `python3 .github/scripts/validate-migration.py`
 
-The available checks passed on code commit `25726ecf` (20 unit tests). This does not verify live Cloudflare integration, end-to-end behavior, tenant isolation, accessibility, or production readiness.
+The GitHub Actions workflow runs these checks on branch updates. Passing CI verifies the tested repository checks only; it does not prove live Cloudflare integration, end-to-end behavior, security approval, or production readiness.
 
 ## Release safety
 
-No Cloudflare resources had been created for this project in the selected Cloudflare account at the time of the initial audit. No production deployment, database mutation, secret change, paid service, or external MCP execution is authorized by this repository.
+- Do not deploy the example configuration.
+- Do not apply migrations to live D1 until the target environment and write are explicitly approved.
+- Do not add or change production secrets/settings without explicit approval.
+- Do not enable paid AI, paid plans, or automatic paid fallbacks.
+- Do not activate external MCP execution without explicit approval and a completed security review.
+- Do not merge PR #2 or claim production release until all checklist gates have evidence and the owner authorizes the release action.
