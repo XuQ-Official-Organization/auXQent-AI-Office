@@ -18,4 +18,4 @@ if (duplicates.length || missing.length) {
   process.exit(1);
 }
 
-console.log(\`UI integrity passed: \${uniqueIds.size} unique HTML IDs, \${new Set(references).size} literal JavaScript ID references, 0 duplicates, 0 missing references.\`);
+console.log("UI integrity passed: " + uniqueIds.size + " unique HTML IDs, " + new Set(references).size + " literal JavaScript ID references, 0 duplicates, 0 missing references.");
