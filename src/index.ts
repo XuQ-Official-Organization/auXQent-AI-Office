@@ -540,6 +540,41 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ milestone: { id, projectId, title, description, status: "planned", dueAt, createdBy: member.id } }, 201, requestId);
     }
 
+    const milestoneUpdateMatch = url.pathname.match(/^\/api\/projects\/([^/]+)\/milestones\/([^/]+)$/);
+    if (milestoneUpdateMatch && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send milestone changes as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 4_096) return error("BODY_TOO_LARGE", "The milestone update exceeds the 4 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const status = typeof input.status === "string" ? input.status : "";
+      if (!["planned", "in_progress", "completed", "blocked", "cancelled"].includes(status)) return error("INVALID_MILESTONE_STATUS", "Choose a supported milestone status.", 400, requestId);
+      const projectId = milestoneUpdateMatch[1]!;
+      const milestoneId = milestoneUpdateMatch[2]!;
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.update" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const result = await env.DB.batch([
+        env.DB.prepare(`UPDATE project_milestones SET status = ?,
+          completed_at = CASE WHEN ? = 'completed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE id = ? AND project_id = ? AND organization_id = ?`).bind(status, status, milestoneId, projectId, member.organizationId),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          SELECT ?, ?, 'member', ?, 'project.milestone.update', 'project_milestone', ?, 'allowed', ?, ?
+          WHERE changes() = 1`).bind(crypto.randomUUID(), member.organizationId, member.id, milestoneId, requestId, JSON.stringify({ projectId, status })),
+      ]);
+      if (result[0]?.meta.changes !== 1) return error("MILESTONE_NOT_FOUND", "The milestone was not found in this project.", 404, requestId);
+      return json({ milestone: { id: milestoneId, projectId, status } }, 200, requestId);
+    }
+
     if (url.pathname === "/api/automations" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
