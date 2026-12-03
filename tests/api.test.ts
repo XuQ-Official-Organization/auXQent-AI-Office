@@ -1315,4 +1315,69 @@ describe("HTTP API boundary", () => {
     expect(response.status).toBe(400);
   });
 
+  it("does not disclose a Central Agent plan from another organization", async () => {
+    const queries: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { queries.push(sql); return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("FROM central_agent_plans")) return null;
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans/foreign-plan"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(404);
+    expect(queries.some(sql => sql.includes("id = ? AND organization_id = ?"))).toBe(true);
+  });
+
+  it("prevents a member from editing another creator's Central Agent draft", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("FROM central_agent_plans")) return {
+              createdBy: "other-member", status: "draft", revision: 1,
+            };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans/plan-1", {
+        method: "PATCH",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: 1,
+          plan: { goal: "Updated report", tasks: [{ id: "task-1", title: "Write report", description: "", dependsOn: [], priority: 3 }] },
+        }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(403);
+    expect(statements.some(sql => sql.includes("UPDATE central_agent_plans"))).toBe(false);
+  });
+
 });
