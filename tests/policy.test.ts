@@ -200,6 +200,13 @@ describe("evaluatePolicy", () => {
     expect(evaluatePolicy({ actorId: "viewer-1", role: "viewer", action: "member.manage" }).effect).toBe("deny");
   });
 
+  it("restricts provider configuration and MCP registry changes to the owner", () => {
+    expect(evaluatePolicy({ actorId: "owner-1", role: "owner", action: "provider.configure" }).effect).toBe("allow");
+    expect(evaluatePolicy({ actorId: "admin-1", role: "admin", action: "provider.configure" }).effect).toBe("deny");
+    expect(evaluatePolicy({ actorId: "owner-1", role: "owner", action: "organization.manage" }).effect).toBe("allow");
+    expect(evaluatePolicy({ actorId: "admin-1", role: "admin", action: "organization.manage" }).effect).toBe("deny");
+  });
+
   it("does not allow agents to manage organization membership", () => {
     expect(evaluatePolicy({
       actorId: "agent-1",
