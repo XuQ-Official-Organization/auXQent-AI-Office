@@ -35,9 +35,27 @@ describe("atomic D1 task claiming", () => {
     expect(statements).toHaveLength(3);
     expect(statements[0]!.sql).toContain("dependency.status <> 'succeeded'");
     expect(statements[0]!.sql).toContain("t.status = 'queued'");
+    expect(statements[0]!.sql).toContain("o.status = 'active'");
+    expect(statements[0]!.sql).toContain("assigned_agent.status = 'active'");
     expect(statements[0]!.sql).toContain("RETURNING");
     expect(statements[1]!.sql).toContain("INSERT INTO task_attempts");
     expect(statements[2]!.sql).toContain("INSERT INTO task_events");
+  });
+
+  it("fails closed when a claimed task lacks its attempt or event record", async () => {
+    const db: TaskQueueDatabase = {
+      prepare: () => ({ bind() { return this; } }),
+      batch: vi.fn(async () => [{
+        results: [{
+          id: "task-1", organizationId: "org-1", title: "Build report", description: "",
+          priority: 4, attemptCount: 1, maxAttempts: 3,
+          leaseExpiresAt: "2026-12-03T10:01:00.000Z", leaseToken: "lease-token-1",
+        }],
+      }, { meta: { changes: 0 } }, { meta: { changes: 1 } }]),
+    };
+    await expect(claimNextTask(
+      db, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 60,
+    )).rejects.toThrow("transaction was incomplete");
   });
 
   it("returns null when no eligible task was claimed", async () => {
