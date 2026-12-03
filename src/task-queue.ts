@@ -101,14 +101,29 @@ export async function claimNextTask(
       SELECT ?, organization_id, id, 'system', ?, 'task.leased', 'leased', ?
       FROM tasks
       WHERE organization_id = ? AND lease_owner = ?
-        AND lease_expires_at = ? AND status = 'leased'`)
-      .bind(eventId, workerId, JSON.stringify({ leaseExpiresAt }), organizationId, leaseToken, leaseExpiresAt),
+        AND lease_expires_at = ? AND status = 'leased'
+        AND changes() = 1
+        AND EXISTS (SELECT 1 FROM task_attempts WHERE id = ? AND organization_id = ?)`)
+      .bind(eventId, workerId, JSON.stringify({ leaseExpiresAt }), organizationId, leaseToken, leaseExpiresAt, attemptId, organizationId),
+    db.prepare(`DELETE FROM task_attempts
+      WHERE id = ? AND organization_id = ?
+        AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND lease_owner = ?)
+        AND NOT EXISTS (SELECT 1 FROM task_events WHERE id = ? AND organization_id = ? AND event_type = 'task.leased')`)
+      .bind(attemptId, organizationId, organizationId, leaseToken, eventId, organizationId),
+    db.prepare(`UPDATE tasks
+      SET status = 'queued', attempt_count = CASE WHEN attempt_count > 0 THEN attempt_count - 1 ELSE 0 END,
+          lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+      WHERE organization_id = ? AND lease_owner = ? AND status = 'leased'
+        AND (NOT EXISTS (SELECT 1 FROM task_attempts WHERE id = ? AND organization_id = ?)
+          OR NOT EXISTS (SELECT 1 FROM task_events WHERE id = ? AND organization_id = ? AND event_type = 'task.leased'))
+      RETURNING id`)
+      .bind(now, organizationId, leaseToken, attemptId, organizationId, eventId, organizationId),
   ]);
 
   const claimed = results[0]?.results?.[0] as TaskQueueRow | undefined;
   if (!claimed) return null;
   if (results[1]?.meta?.changes !== 1 || results[2]?.meta?.changes !== 1) {
-    throw new Error("Task claim transaction was incomplete.");
+    throw new Error("Task claim transaction was incomplete and has been rolled back.");
   }
   return claimed;
 }
