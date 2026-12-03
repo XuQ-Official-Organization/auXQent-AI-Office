@@ -43,6 +43,7 @@ describe("atomic D1 task claiming", () => {
     expect(statements[2]!.sql).toContain("changes() = 1");
     expect(statements[3]!.sql).toContain("DELETE FROM task_attempts");
     expect(statements[4]!.sql).toContain("SET status = 'queued'");
+    expect(statements[4]!.sql).toContain("started_at = CASE WHEN attempt_count = 1 THEN NULL");
   });
 
   it("fails closed when a claimed task lacks its attempt or event record", async () => {
