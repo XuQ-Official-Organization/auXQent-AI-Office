@@ -38,7 +38,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Agent rooms and working context
 
 ## E. Central Agent and orchestration
-- [ ] Central Agent plan intake — IN PROGRESS; authenticated validate/create/list/detail/update/cancel APIs persist validated plans as tenant-scoped drafts; the Central Agent workspace UI builds task lists, assigns active agents, displays saved plans, requests owner approval, and cancels drafts. Edits/cancellation require creator/owner/admin access, draft status, and optimistic revision guards.
+- [ ] Central Agent plan intake — IN PROGRESS; authenticated validate/create/list/detail/update/cancel APIs persist validated plans as tenant-scoped drafts; the Central Agent workspace UI builds task lists, assigns active agents, displays saved plans, edits drafts with revision guards, requests owner approval, and cancels drafts. Edits/cancellation require creator/owner/admin access, draft status, and optimistic revision guards.
 - [ ] Structured plan generation and validation — IN PROGRESS; strict Central Agent plan schema validation now checks goal/task bounds, unknown fields, registered agent assignments, dependency references, duplicate IDs, and cycles. Authenticated `/api/central-agent/plans/validate` endpoint now checks plans against active tenant agents and returns a non-executable validation result. AI plan generation, owner-approval integration, and delegation remain incomplete.
 - [ ] Task decomposition and dependency graph
 - [ ] Delegation and assignment
@@ -154,6 +154,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Added regression tests confirming owner rejection transitions the plan to `rejected` without queueing tasks, and that execution approval requests cannot target non-plan resources. CI run #710 passed for commit `f96919a8` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
 - [x] Added Central Agent plan access regression tests confirming foreign-tenant plans are not disclosed and non-creator members cannot edit another member's draft. CI run #717 passed for commit `30cfe725` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
 - [x] Added the Central Agent workspace view with a task builder, active-agent assignment, dependency IDs, draft plan register, details, approval request, and draft cancellation controls. UI uses authenticated same-origin APIs and text-only DOM rendering; CI run #694 passed for commit `4cbe1f2d` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests). Browser interaction and mobile-device E2E testing remain open.
+- [x] Added draft editing to the Central Agent workspace: fetches the stored revision, repopulates task/dependency fields, submits optimistic-revision PATCH updates, and supports cancelling edit mode. CI run #724 passed for commit `4fd76e35` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests). Real-browser and mobile interaction tests remain open.
 
 - [x] Repository identity and isolated working branch verified.
 - [x] README project-status and release-blocker documentation refreshed; CI run #557 passed for commit `67e146d` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
