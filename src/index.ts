@@ -76,8 +76,11 @@ async function listForOrganization(
     conversations: {
       sql: `SELECT id, project_id AS projectId, room_id AS roomId, title,
                     created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
-              FROM conversations WHERE organization_id = ? ORDER BY updated_at DESC LIMIT ?`,
-      values: [organizationId, safeLimit],
+              FROM conversations c WHERE c.organization_id = ?
+                AND (NOT EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = c.id)
+                     OR EXISTS (SELECT 1 FROM conversation_participants cp WHERE cp.conversation_id = c.id AND cp.organization_id = c.organization_id AND cp.member_id = ?))
+              ORDER BY c.updated_at DESC LIMIT ?`,
+      values: [organizationId, memberId, safeLimit],
     },
     automations: {
       sql: `SELECT id, name, description, trigger_type AS triggerType, trigger_config AS triggerConfig,
@@ -1357,6 +1360,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         env.DB.prepare(
           "INSERT INTO conversations (id, organization_id, project_id, room_id, title, created_by) VALUES (?, ?, ?, ?, ?, ?)"
         ).bind(conversationId, member.organizationId, projectId, roomId, title, member.id),
+        env.DB.prepare("INSERT INTO conversation_participants (organization_id, conversation_id, member_id) VALUES (?, ?, ?)")
+          .bind(member.organizationId, conversationId, member.id),
         env.DB.prepare(
           `INSERT INTO audit_events
             (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
@@ -1378,6 +1383,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         "SELECT id FROM conversations WHERE id = ? AND organization_id = ?"
       ).bind(conversationId, member.organizationId).first();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?")
+        .bind(member.organizationId, conversationId).first<{ count: number }>();
+      const isParticipant = await env.DB.prepare("SELECT 1 AS ok FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?")
+        .bind(member.organizationId, conversationId, member.id).first();
+      if ((participantCount?.count ?? 0) > 0 && !isParticipant && !["owner", "admin"].includes(member.role)) return error("CONVERSATION_ACCESS_DENIED", "You are not a participant in this conversation.", 403, requestId);
+      await env.DB.prepare("UPDATE conversation_participants SET last_read_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE organization_id = ? AND conversation_id = ? AND member_id = ?")
+        .bind(member.organizationId, conversationId, member.id).run();
       const limit = Math.min(Math.max(Number(url.searchParams.get("limit") || "100"), 1), 100);
       const result = await env.DB.prepare(
         `SELECT id, sender_type AS senderType, sender_id AS senderId, body, created_at AS createdAt
@@ -1423,6 +1435,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         "SELECT id FROM conversations WHERE id = ? AND organization_id = ?"
       ).bind(conversationId, member.organizationId).first();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?")
+        .bind(member.organizationId, conversationId).first<{ count: number }>();
+      const isParticipant = await env.DB.prepare("SELECT 1 AS ok FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?")
+        .bind(member.organizationId, conversationId, member.id).first();
+      if ((participantCount?.count ?? 0) > 0 && !isParticipant && !["owner", "admin"].includes(member.role)) return error("CONVERSATION_ACCESS_DENIED", "You are not a participant in this conversation.", 403, requestId);
 
       const messageId = crypto.randomUUID();
       await env.DB.batch([
@@ -1437,6 +1454,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
             (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
            VALUES (?, ?, 'member', ?, 'message.send', 'message', ?, 'allowed', ?, ?)`
         ).bind(crypto.randomUUID(), member.organizationId, member.id, messageId, requestId, JSON.stringify({ conversationId, bodyLength: body.length })),
+        env.DB.prepare(`INSERT INTO notifications (id, organization_id, member_id, category, title, body, resource_type, resource_id)
+          SELECT lower(hex(randomblob(16))), organization_id, member_id, 'messenger', 'New conversation message', ?, 'conversation', ?
+          FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id <> ? AND muted = 0`)
+          .bind(`New message in ${conversationId}.`, conversationId, member.organizationId, conversationId, member.id),
       ]);
       return json({ message: { id: messageId, conversationId, senderType: "member", senderId: member.id, body } }, 201, requestId);
     }
