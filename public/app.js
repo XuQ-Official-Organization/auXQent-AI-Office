@@ -207,6 +207,7 @@ function renderRecords(items, label) {
       detail.type = "button";
       detail.className = "record-action";
       detail.dataset.taskDetail = item.id;
+      detail.dataset.taskAssignedAgent = item.assigned_agent_id || "";
       detail.textContent = "Details";
       row.append(detail);
     }
@@ -1071,6 +1072,17 @@ $("data-list").addEventListener("click", async (event) => {
   if (taskDetailButton) {
     const taskId = taskDetailButton.dataset.taskDetail;
     $("task-detail-id").value = taskId || "";
+    $("task-assign-form").hidden = !["owner", "admin", "manager"].includes(currentMember?.role);
+    $("task-assign-error").textContent = "";
+    try {
+      const agents = await api("/api/agents");
+      const select = $("task-assignee"); select.replaceChildren();
+      const unassigned = document.createElement("option"); unassigned.value = ""; unassigned.textContent = "Unassigned"; select.append(unassigned);
+      for (const agent of agents.items || []) {
+        const option = document.createElement("option"); option.value = agent.id; option.textContent = `${agent.name} · ${agent.status}`; select.append(option);
+      }
+      select.value = taskDetailButton.dataset.taskAssignedAgent || "";
+    } catch (error) { $("task-assign-error").textContent = error.message; }
     $("task-artifact-error").textContent = "";
     $("task-artifact-form").reset();
     $("task-artifact-form").hidden = !["owner", "admin", "manager", "member"].includes(currentMember?.role);
@@ -1379,6 +1391,23 @@ $("bootstrap-button").addEventListener("click", async () => {
   } finally {
     button.disabled = false;
   }
+});
+$("task-assign-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-task-assign"); submit.disabled = true; $("task-assign-error").textContent = "";
+  try {
+    const taskId = $("task-detail-id").value;
+    const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/assign`, {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ agentId: $("task-assignee").value || null })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Task assignment could not be saved.");
+    setNotice("Task assignment saved", "The task remains in draft status; no agent execution was started.", "success");
+    await openView("tasks");
+  } catch (error) { $("task-assign-error").textContent = error.message; }
+  finally { submit.disabled = false; }
 });
 $("task-dependency-form").addEventListener("submit", async (event) => {
   event.preventDefault();
