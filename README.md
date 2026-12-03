@@ -27,7 +27,8 @@ The repository includes:
 - Shared Brain documents, revisions, research, decisions, and lessons with visibility controls.
 - Internal Messenger, conversation participants, notifications, unread state, and read tracking.
 - Agent directory/configuration surfaces, instruction revisions, and capability metadata.
-- Automation definitions and run-history read API; execution remains disabled.
+- Central Agent plan workspace with strict validation, tenant-scoped draft persistence, revision-guarded editing/cancellation, owner approval, and atomic conversion of approved plans into queued tasks; no task executor is enabled.
+- Automation definitions, run-history read API, and a deduplicated 15-minute schedule tick that creates pending runs behind a default-off feature gate; automation action execution remains disabled.
 - Analytics, monitoring, incident records, audit explorer, data-export requests, and AI Office department/room directory.
 - Security controls including CSRF Origin validation, security headers, and a D1-backed mutation rate limiter.
 - CI checks for TypeScript, browser JavaScript syntax, UI selector integrity, SQLite migration schema, and unit/API-boundary tests.
@@ -45,10 +46,10 @@ No R2 dependency is assumed. No-card and zero-cost constraints are documented in
 ## Known release blockers
 
 The following capabilities are not yet complete or operationally verified:
-- Queue dispatch/consumer, task worker lifecycle, leases, heartbeats, retry/recovery, and dead-letter handling.
-- Central Agent planning, structured plan validation, delegation, and authenticated agent execution.
+- Active queue consumer and task executor. D1 claim, lease, heartbeat, start, success/failure, retry promotion, and expired-lease recovery primitives are implemented; approved Central Agent plans can enqueue tasks, but queued tasks are not executed. Dedicated dead-letter storage and replay remain.
+- AI-generated Central Agent planning, delegation runtime, and authenticated agent execution. Structured validation, draft UI, owner approval, and queued task creation are implemented.
 - Provider invocation adapters with enforced free-tier eligibility, atomic quota reservation/accounting, and safe stop behavior.
-- Automation scheduler and isolated execution workers.
+- Automation action interpreter, isolated execution worker, and scheduler activation. The scheduler currently creates pending run records only and is disabled by default.
 - MCP execution runtime, endpoint protections, and per-tool grant enforcement. MCP remains disabled.
 - Export and retention workers, plus automated alert delivery.
 - Comprehensive browser/E2E, cross-tenant isolation, accessibility, and real mobile-device testing.
