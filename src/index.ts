@@ -1600,6 +1600,30 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ task: { id: taskId, status: "cancelled" } }, 200, requestId);
     }
 
+    if (url.pathname === "/api/offices" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const [departments, rooms] = await Promise.all([
+        env.DB.prepare(`SELECT d.id, d.name, d.description, d.lead_agent_id AS leadAgentId, a.name AS leadAgentName,
+          d.created_at AS createdAt, d.updated_at AS updatedAt
+          FROM departments d LEFT JOIN agents a ON a.id = d.lead_agent_id AND a.organization_id = d.organization_id
+          WHERE d.organization_id = ? ORDER BY d.name`).bind(member.organizationId).all(),
+        env.DB.prepare(`SELECT r.id, r.department_id AS departmentId, d.name AS departmentName, r.agent_id AS agentId,
+          a.name AS agentName, r.name, r.room_type AS roomType, r.created_at AS createdAt
+          FROM office_rooms r LEFT JOIN departments d ON d.id = r.department_id AND d.organization_id = r.organization_id
+          LEFT JOIN agents a ON a.id = r.agent_id AND a.organization_id = r.organization_id
+          WHERE r.organization_id = ? ORDER BY d.name, r.name`).bind(member.organizationId).all(),
+      ]);
+      return json({
+        items: [
+          ...(departments.results || []).map((item) => ({ ...item, recordType: "department" })),
+          ...(rooms.results || []).map((item) => ({ ...item, recordType: "room" })),
+        ],
+        departmentCount: departments.results.length,
+        roomCount: rooms.results.length,
+      }, 200, requestId);
+    }
+
     if (url.pathname === "/api/research" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "knowledge.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
