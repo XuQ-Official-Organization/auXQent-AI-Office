@@ -809,4 +809,61 @@ describe("HTTP API boundary", () => {
     expect(body.items[0]!.id).toBe("export-1");
   });
 
+
+  it("returns a selected historical agent instruction revision within the authenticated tenant", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() {
+            if (sql.includes("FROM agents")) return { id: "agent-1" };
+            if (sql.includes("FROM agent_instruction_revisions")) return { revision: 2, instructions: "Historical instructions", changedBy: "member-2", createdAt: "2026-12-01T00:00:00Z" };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/agents/agent-1/instructions/2"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { revision: number; instructions: string };
+    expect(body.revision).toBe(2);
+    expect(body.instructions).toBe("Historical instructions");
+    expect(statements).toHaveLength(2);
+    expect(statements[0]!.values).toEqual(["agent-1", "org-1"]);
+    expect(statements[1]!.values).toEqual(["org-1", "agent-1", 2]);
+  });
+
+  it("does not query historical instructions for an agent outside the tenant", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() { return null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/agents/foreign-agent/instructions/1"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(404);
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain("organization_id = ?");
+  });
+
 });
