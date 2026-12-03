@@ -27,6 +27,9 @@ describe("idempotent automation schedule ticks", () => {
     expect(statements[1]).toContain("INSERT INTO automation_runs");
     expect(statements[1]).toContain("WHERE changes() = 1");
     expect(statements[2]).toContain("automation.schedule.tick");
+    const scanQuery = statements[0] || "";
+    expect(scanQuery).toContain("JOIN organizations o");
+    expect(scanQuery).toContain("o.status = 'active'");
   });
 
   it("does not create a duplicate run when the interval bucket already exists", async () => {
