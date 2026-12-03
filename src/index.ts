@@ -2691,7 +2691,7 @@ export default {
       }));
       return cors(request, error("INTERNAL_ERROR", "The request could not be completed.", 500, requestId), env);
     }
-  },,
+  },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (env.TASK_MAINTENANCE_ENABLED !== "true") return;
     ctx.waitUntil((async () => {
