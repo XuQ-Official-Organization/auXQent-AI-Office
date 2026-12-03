@@ -20,7 +20,7 @@ required_tables = {
     "system_state", "organization_invitations", "project_members", "project_milestones",
     "agent_instruction_revisions", "task_attempts", "task_artifacts", "research_records",
     "conversation_participants", "notifications", "automation_runs", "ai_quota_daily",
-    "mcp_tool_grants", "metric_snapshots", "incidents", "data_export_jobs", "retention_policies",
+    "mcp_tool_grants", "metric_snapshots", "incidents", "data_export_jobs", "retention_policies", "api_rate_limits",
 }
 actual_tables = {
     row[0]
@@ -48,7 +48,7 @@ for column in ("idempotency_key", "request_hash", "lease_owner", "lease_expires_
 # Verify tenant-scoped operational tables and safe defaults.
 for table in ("project_members", "project_milestones", "task_attempts", "task_artifacts",
               "research_records", "notifications", "automation_runs", "ai_quota_daily",
-              "mcp_tool_grants", "metric_snapshots", "incidents"):
+              "mcp_tool_grants", "metric_snapshots", "incidents", "api_rate_limits"):
     columns = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
     if "organization_id" not in columns:
         raise SystemExit(f"{table}.organization_id is missing")
