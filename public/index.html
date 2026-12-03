@@ -390,6 +390,13 @@
           <div class="panel-heading"><div><p class="eyebrow">TASK ENGINE</p><h2 id="task-detail-title">Task details</h2></div><button type="button" class="icon-button" id="close-task-detail" aria-label="Close">×</button></div>
           <input type="hidden" id="task-detail-id">
           <h3>Artifacts</h3><div id="task-artifact-list" class="record-list">Loading artifacts…</div>
+          <h3>Dependencies</h3><div id="task-dependency-list" class="record-list">Loading dependencies…</div>
+          <form id="task-dependency-form">
+            <label class="field-label" for="task-dependency-ids">Dependency task IDs <span>Comma-separated; same project only</span></label>
+            <input id="task-dependency-ids" maxlength="1400" placeholder="task-id-1, task-id-2">
+            <div class="modal-actions"><button type="submit" class="button button-quiet" id="submit-task-dependencies">Save dependencies</button></div>
+            <p id="task-dependency-error" class="form-error" role="alert"></p>
+          </form>
           <h3>Task history</h3><div id="task-event-list" class="record-list">Loading events…</div>
           <form id="task-artifact-form">
             <label class="field-label" for="task-artifact-name">Artifact name</label><input id="task-artifact-name" maxlength="160" required>
