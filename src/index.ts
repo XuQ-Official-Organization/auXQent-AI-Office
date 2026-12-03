@@ -130,6 +130,24 @@ async function listForOrganization(
   return result.results;
 }
 
+async function taskProjectAccessAllowed(env: Env, organizationId: string, taskId: string, memberId: string): Promise<boolean> {
+  const result = await env.DB.prepare(`SELECT CASE
+      WHEN t.project_id IS NULL THEN 1
+      WHEN NOT EXISTS (
+        SELECT 1 FROM project_members pm
+        WHERE pm.organization_id = t.organization_id AND pm.project_id = t.project_id
+      ) THEN 1
+      WHEN EXISTS (
+        SELECT 1 FROM project_members pm
+        WHERE pm.organization_id = t.organization_id AND pm.project_id = t.project_id AND pm.member_id = ?
+      ) THEN 1
+      ELSE 0 END AS allowed
+    FROM tasks t WHERE t.id = ? AND t.organization_id = ?`)
+    .bind(memberId, taskId, organizationId)
+    .first<{ allowed: number }>();
+  return result?.allowed === 1;
+}
+
 async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const requestId = crypto.randomUUID();
