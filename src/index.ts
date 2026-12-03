@@ -898,6 +898,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("APPROVAL_ALREADY_DECIDED", "This approval request is no longer pending.", 409, requestId);
       }
 
+      const isCentralPlanApproval = approval.actionType === "central_agent.plan.execute" &&
+        approval.targetType === "central_agent_plan";
+      if (isCentralPlanApproval) {
+        const plan = await env.DB.prepare(
+          "SELECT id FROM central_agent_plans WHERE id = ? AND organization_id = ? AND status = 'pending_approval'"
+        ).bind(approval.targetId, member.organizationId).first<{ id: string }>();
+        if (!plan) return error("PLAN_APPROVAL_CONFLICT", "The plan is no longer awaiting owner approval.", 409, requestId);
+      }
       const decisionStatements = [
         env.DB.prepare(
           `UPDATE approval_requests
@@ -907,8 +915,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
               AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
         ).bind(decisionValue, member.id, reason, approvalId, member.organizationId),
       ];
-      const isCentralPlanApproval = approval.actionType === "central_agent.plan.execute" &&
-        approval.targetType === "central_agent_plan";
       if (isCentralPlanApproval) {
         decisionStatements.push(env.DB.prepare(
           `UPDATE central_agent_plans
