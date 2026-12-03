@@ -1638,6 +1638,54 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ project: { id: projectId, name, description, status: "planning", ownerMemberId: member.id, revision: 1 } }, 201, requestId);
     }
 
+    const taskDependenciesMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/dependencies$/);
+    if (taskDependenciesMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = taskDependenciesMatch[1]!;
+      const task = await env.DB.prepare("SELECT id FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      const result = await env.DB.prepare(`SELECT t.id, t.title, t.status, td.depends_on_task_id AS dependsOnTaskId
+        FROM task_dependencies td JOIN tasks t ON t.id = td.depends_on_task_id AND t.organization_id = ?
+        WHERE td.task_id = ? ORDER BY t.created_at`).bind(member.organizationId, taskId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (taskDependenciesMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send task dependencies as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try { const parsed: unknown = await request.json(); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
+      catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
+      const dependencyIds = Array.isArray(input.dependencyIds) && input.dependencyIds.every((id) => typeof id === "string") ? [...new Set(input.dependencyIds as string[])] : [];
+      if (!dependencyIds.length || dependencyIds.length > 20 || dependencyIds.some((id) => !id || id.length > 64)) return error("INVALID_DEPENDENCIES", "Provide 1–20 unique dependency task IDs.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.update" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = taskDependenciesMatch[1]!;
+      const task = await env.DB.prepare("SELECT id, project_id AS projectId, status FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ id: string; projectId: string | null; status: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (task.status !== "draft") return error("TASK_NOT_EDITABLE", "Dependencies can be changed only while the task is in draft status.", 409, requestId);
+      const placeholders = dependencyIds.map(() => "?").join(",");
+      const targets = await env.DB.prepare(`SELECT id, project_id AS projectId FROM tasks WHERE organization_id = ? AND id IN (${placeholders})`)
+        .bind(member.organizationId, ...dependencyIds).all<{ id: string; projectId: string | null }>();
+      if (targets.results.length !== dependencyIds.length) return error("DEPENDENCY_NOT_FOUND", "Every dependency must be a task in this organization.", 404, requestId);
+      if (dependencyIds.includes(taskId) || targets.results.some((item) => item.projectId !== task.projectId)) return error("INVALID_DEPENDENCY_TARGET", "A task cannot depend on itself or on a task from a different project.", 400, requestId);
+      for (const dependencyId of dependencyIds) {
+        const cycle = await env.DB.prepare(`WITH RECURSIVE dependency_path(id) AS (
+          SELECT ? UNION SELECT td.depends_on_task_id FROM task_dependencies td JOIN dependency_path p ON td.task_id = p.id
+        ) SELECT 1 AS cycle FROM dependency_path WHERE id = ? LIMIT 1`).bind(dependencyId, taskId).first<{ cycle: number }>();
+        if (cycle) return error("TASK_DEPENDENCY_CYCLE", "The proposed dependencies would create a cycle.", 409, requestId);
+      }
+      const statements = dependencyIds.map((dependencyId) => env.DB.prepare("INSERT INTO task_dependencies (task_id, depends_on_task_id) VALUES (?, ?) ON CONFLICT(task_id,depends_on_task_id) DO NOTHING").bind(taskId, dependencyId));
+      statements.push(env.DB.prepare(`INSERT INTO task_events (id, organization_id, task_id, actor_type, actor_id, event_type, reason, correlation_id)
+        VALUES (?, ?, ?, 'member', ?, 'dependencies.updated', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, JSON.stringify({ dependencyIds }), requestId));
+      statements.push(env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+        VALUES (?, ?, 'member', ?, 'task.dependencies.update', 'task', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ dependencyIds })));
+      await env.DB.batch(statements);
+      return json({ taskId, dependencyIds }, 200, requestId);
+    }
+
     const taskArtifactsMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/artifacts$/);
     if (taskArtifactsMatch && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
