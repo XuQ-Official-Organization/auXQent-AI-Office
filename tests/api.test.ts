@@ -184,6 +184,8 @@ describe("HTTP API boundary", () => {
   });
 
   it("denies milestone reads when the member is not assigned to the project", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
     const statements: string[] = [];
     const database = {
       prepare(sql: string) {
