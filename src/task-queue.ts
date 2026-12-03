@@ -7,6 +7,7 @@ export interface TaskQueueRow {
   attemptCount: number;
   maxAttempts: number;
   leaseExpiresAt: string;
+  leaseToken: string;
 }
 
 interface QueueStatement {
@@ -45,6 +46,7 @@ export async function claimNextTask(
   const leaseExpiresAt = new Date(nowMs + leaseSeconds * 1_000).toISOString();
   const attemptId = crypto.randomUUID();
   const eventId = crypto.randomUUID();
+  const leaseToken = crypto.randomUUID();
 
   const results = await db.batch<TaskQueueRow>([
     db.prepare(`UPDATE tasks
@@ -85,14 +87,14 @@ export async function claimNextTask(
       FROM tasks
       WHERE organization_id = ? AND lease_owner = ?
         AND lease_expires_at = ? AND status = 'leased'`)
-      .bind(attemptId, workerId, now, now, organizationId, workerId, leaseExpiresAt),
+      .bind(attemptId, workerId, now, now, organizationId, leaseToken, leaseExpiresAt),
     db.prepare(`INSERT INTO task_events
       (id, organization_id, task_id, actor_type, actor_id, event_type, to_status, reason)
       SELECT ?, organization_id, id, 'system', ?, 'task.leased', 'leased', ?
       FROM tasks
       WHERE organization_id = ? AND lease_owner = ?
         AND lease_expires_at = ? AND status = 'leased'`)
-      .bind(eventId, workerId, JSON.stringify({ leaseExpiresAt }), organizationId, workerId, leaseExpiresAt),
+      .bind(eventId, workerId, JSON.stringify({ leaseExpiresAt }), organizationId, leaseToken, leaseExpiresAt),
   ]);
 
   const claimed = results[0]?.results?.[0];
