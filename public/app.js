@@ -219,6 +219,7 @@ async function openView(viewName) {
   $("new-provider-button").hidden = viewName !== "providers" || currentMember?.role !== "owner";
   $("new-mcp-server-button").hidden = viewName !== "mcp" || currentMember?.role !== "owner";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
+  $("new-research-button").hidden = viewName !== "knowledge" || !["owner", "admin", "manager", "member"].includes(currentMember?.role);
   const canCreateKnowledge = ["owner", "admin", "manager", "member", "agent"].includes(currentMember?.role);
   $("new-decision-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
   $("new-lesson-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
@@ -245,13 +246,14 @@ async function openView(viewName) {
   }
   try {
     if (viewName === "knowledge") {
-      const [documents, decisions, lessons] = await Promise.all([
-        api("/api/knowledge"), api("/api/decisions"), api("/api/lessons")
+      const [documents, decisions, lessons, research] = await Promise.all([
+        api("/api/knowledge"), api("/api/decisions"), api("/api/lessons"), api("/api/research")
       ]);
       const records = [
         ...(documents.items || []),
         ...(decisions.items || []).map((item) => ({ ...item, category: "Decision" })),
-        ...(lessons.items || []).map((item) => ({ ...item, category: "Lesson" }))
+        ...(lessons.items || []).map((item) => ({ ...item, category: "Lesson" })),
+        ...(research.items || []).map((item) => ({ ...item, category: "Research" }))
       ].sort((a, b) => String(b.createdAt || b.created_at || "").localeCompare(String(a.createdAt || a.created_at || "")));
       renderRecords(records, "Knowledge records");
     } else {
@@ -707,6 +709,32 @@ for (const type of ["decision", "lesson"]) {
     }
   });
 }
+$("new-research-button").addEventListener("click", () => {
+  $("research-form").reset(); $("research-form-error").textContent = ""; $("research-dialog").showModal();
+});
+$("close-research-dialog").addEventListener("click", () => $("research-dialog").close());
+$("research-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-research"); submit.disabled = true; $("research-form-error").textContent = "";
+  try {
+    const visibility = $("research-visibility").value;
+    const projectId = $("research-project-id").value.trim();
+    if (visibility === "project" && !projectId) throw new Error("Enter a project ID for project visibility.");
+    const response = await fetch("/api/research", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({
+        title: $("research-title").value.trim(), summary: $("research-summary").value.trim(),
+        sourceUrl: $("research-source-url").value.trim() || null, sourceLabel: $("research-source-label").value.trim(),
+        visibility, ...(visibility === "project" ? { projectId } : {})
+      })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Research record could not be saved.");
+    $("research-dialog").close(); setNotice("Research saved", "The research record was added with its visibility and source metadata.", "success"); await openView("knowledge");
+  } catch (error) { $("research-form-error").textContent = error.message; }
+  finally { submit.disabled = false; }
+});
 $("new-knowledge-button").addEventListener("click", () => {
   $("knowledge-form-error").textContent = "";
   $("knowledge-dialog").showModal();
