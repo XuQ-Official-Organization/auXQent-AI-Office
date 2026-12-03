@@ -124,7 +124,7 @@ export async function heartbeatAutomationRun(
           WHERE organization_id = ? AND lease_token = ? AND lease_expires_at = ?)
         AND attempt_number = (SELECT attempt_count FROM automation_runs
           WHERE organization_id = ? AND lease_token = ? AND lease_expires_at = ?)
-        AND status = 'running'`)
+        AND status = 'running' AND changes() = 1`)
       .bind(now, organizationId, organizationId, leaseToken, expiresAt, organizationId, leaseToken, expiresAt),
   ]);
   return (results[0]?.results?.length ?? 0) === 1 && results[1]?.meta?.changes === 1;
@@ -155,11 +155,11 @@ export async function completeAutomationRun(
       SET status = 'succeeded', result_summary = ?, finished_at = ?,
           lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL, heartbeat_at = ?
       WHERE organization_id = ? AND lease_token = ?
-        AND status = 'running' AND lease_expires_at > ?
+        AND status = 'running' AND lease_expires_at > ? AND changes() = 1
       RETURNING id`)
       .bind(summary, now, now, organizationId, leaseToken, now),
   ]);
-  return results[0]?.meta?.changes === 1 && (results[1]?.results?.length ?? 0) === 1;
+  return results[0]?.meta?.changes === 1 && results[1]?.meta?.changes === 1 && (results[1]?.results?.length ?? 0) === 1;
 }
 
 /**
@@ -198,11 +198,11 @@ export async function failAutomationRun(
           error_code = ?, result_summary = ?, finished_at = ?,
           lease_owner = NULL, lease_token = NULL, lease_expires_at = NULL
       WHERE organization_id = ? AND lease_token = ?
-        AND status = 'running' AND lease_expires_at > ?
+        AND status = 'running' AND lease_expires_at > ? AND changes() = 1
       RETURNING status`)
       .bind(availableAt, errorCode, errorMessage, now, organizationId, leaseToken, now),
   ]);
-  if (results[0]?.meta?.changes !== 1) return null;
+  if (results[0]?.meta?.changes !== 1 || results[1]?.meta?.changes !== 1) return null;
   const status = (results[1]?.results?.[0] as { status?: string } | undefined)?.status;
   return status === "pending" || status === "failed" ? status : null;
 }
