@@ -502,6 +502,43 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         createdAt: plan.createdAt, updatedAt: plan.updatedAt }, executionEnabled: false }, 200, requestId);
     }
 
+    if (centralPlanMatch && request.method === "DELETE") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.update" });
+      if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
+      const planId = decodeURIComponent(centralPlanMatch[1]!);
+      if (!planId || planId.length > 128) return error("INVALID_PLAN_ID", "The plan identifier is invalid.", 400, requestId);
+      const existing = await env.DB.prepare(
+        "SELECT created_by AS createdBy, status, revision FROM central_agent_plans WHERE id = ? AND organization_id = ?"
+      ).bind(planId, member.organizationId)
+        .first<{ createdBy: string; status: string; revision: number }>();
+      if (!existing) return error("PLAN_NOT_FOUND", "The Central Agent plan was not found.", 404, requestId);
+      if (member.role !== "owner" && member.role !== "admin" && existing.createdBy !== member.id) {
+        return error("PLAN_ACCESS_DENIED", "You cannot cancel another member's plan.", 403, requestId);
+      }
+      if (existing.status !== "draft") return error("PLAN_NOT_CANCELLABLE", "Only draft plans can be cancelled.", 409, requestId);
+      const result = await env.DB.batch([
+        env.DB.prepare(`UPDATE central_agent_plans
+          SET status = 'cancelled', revision = revision + 1,
+              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE id = ? AND organization_id = ? AND status = 'draft' AND revision = ?
+          RETURNING revision`)
+          .bind(planId, member.organizationId, existing.revision),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+           outcome, correlation_id, metadata_json)
+          SELECT ?, organization_id, 'member', ?, 'central_agent.plan.cancel', 'central_agent_plan',
+                 id, 'allowed', ?, ?
+            FROM central_agent_plans
+           WHERE id = ? AND organization_id = ? AND status = 'cancelled' AND revision = ?`)
+          .bind(crypto.randomUUID(), member.id, requestId,
+            JSON.stringify({ previousRevision: existing.revision }), planId,
+            member.organizationId, existing.revision + 1),
+      ]);
+      const revision = (result[0]?.results?.[0] as { revision?: number } | undefined)?.revision;
+      if (!revision) return error("REVISION_CONFLICT", "The plan changed before it could be cancelled.", 409, requestId);
+      return json({ cancelled: true, planId, revision, executionEnabled: false }, 200, requestId);
+    }
+
     if (centralPlanMatch && request.method === "PATCH") {
       const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.update" });
       if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
