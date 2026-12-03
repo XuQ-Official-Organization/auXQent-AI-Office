@@ -95,8 +95,17 @@
         </div>
         <div class="content-grid">
           <article class="panel panel-large">
-            <div class="panel-heading"><div><p class="eyebrow">WORK OVERVIEW</p><h2>Office activity</h2></div><span class="subtle-label">Live workspace data</span></div>
-            <div id="activity-empty" class="empty-state"><div class="empty-icon">◷</div><strong>Workspace activity will appear here</strong><p>Task, agent, and decision events will be summarized after the corresponding modules are connected.</p></div>
+            <div class="panel-heading"><div><p class="eyebrow">YOUR AI OFFICE</p><h2>Office floor</h2></div><span class="subtle-label">Live registered workforce</span></div>
+            <div class="office-scene" aria-label="AI office floor with a shared Brain and agent desks">
+              <div class="office-brain"><span class="brain-orbit">✳</span><strong>SHARED BRAIN</strong><small>Knowledge · Rules · Decisions</small><button class="record-action" type="button" data-office-go="knowledge">Open Brain</button></div>
+              <div class="office-team-grid" id="office-team-grid" aria-live="polite"><div class="office-empty">Loading your team…</div></div>
+            </div>
+            <div class="office-shortcuts">
+              <button class="record-action" type="button" data-office-go="central-agent">Talk to Chief</button>
+              <button class="record-action" type="button" data-office-go="tasks">Work board</button>
+              <button class="record-action" type="button" data-office-go="approvals">Approvals</button>
+              <button class="record-action" type="button" data-office-go="workforce">Manage agents</button>
+            </div>
           </article>
           <article class="panel">
             <div class="panel-heading"><div><p class="eyebrow">GOVERNANCE</p><h2>Safety status</h2></div></div>
