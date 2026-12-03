@@ -24,7 +24,6 @@ function error(code: string, message: string, status: number, requestId: string)
 function cors(request: Request, response: Response, env: Env): Response {
   const origin = request.headers.get("origin");
   const allowed = env.APP_ORIGIN || new URL(request.url).origin;
-  if (!origin || origin !== allowed) return response;
   const headers = new Headers(response.headers);
   headers.set("x-content-type-options", "nosniff");
   headers.set("x-frame-options", "DENY");
@@ -34,8 +33,10 @@ function cors(request: Request, response: Response, env: Env): Response {
   headers.set("cross-origin-resource-policy", "same-origin");
   headers.set("content-security-policy", "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
   if (new URL(request.url).protocol === "https:") headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
-  headers.set("access-control-allow-origin", allowed);
-  headers.set("vary", "Origin");
+  if (origin && origin === allowed) {
+    headers.set("access-control-allow-origin", allowed);
+    headers.set("vary", "Origin");
+  }
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
