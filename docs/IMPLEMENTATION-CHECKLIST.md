@@ -44,9 +44,9 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Delegation and assignment
 - [ ] Policy check before every action
 - [ ] Human approval flow
-- [ ] Queue producer/consumer — IN PROGRESS; atomic D1 claim, lease heartbeat, leased-to-running start, success/failure completion, retry promotion, and expired-lease recovery primitives exist. A scheduled maintenance handler is implemented behind TASK_MAINTENANCE_ENABLED and defaults off. No cron schedule, task executor, or active consumer is configured.
+- [ ] Queue producer/consumer — IN PROGRESS; atomic D1 claim, lease heartbeat, leased-to-running start, success/failure completion, retry promotion, and expired-lease recovery primitives exist. A scheduled maintenance handler is implemented behind TASK_MAINTENANCE_ENABLED and defaults off. The template config now declares an hourly cron trigger while explicitly setting TASK_MAINTENANCE_ENABLED=false; this is template-only and has not been deployed. No task executor or active consumer is configured.
 - [ ] Idempotency and duplicate protection — PARTIAL; task draft creation uses idempotency; full execution/worker deduplication is not implemented.
-- [ ] Leases, heartbeats, and expiry recovery — IN PROGRESS; unique-token claim, heartbeat, start, completion, and expired-lease recovery primitives are tenant-scoped and tested. Scheduled recovery remains disabled unless explicitly enabled; no production cron or live worker is configured.
+- [ ] Leases, heartbeats, and expiry recovery — IN PROGRESS; unique-token claim, heartbeat, start, completion, and expired-lease recovery primitives are tenant-scoped and tested. Scheduled recovery remains disabled unless explicitly enabled; an hourly cron is documented in the template only, with no deployed cron or live worker.
 - [ ] Bounded retries and backoff — IN PROGRESS; failure handling uses max_attempts, bounded retry delay, retry_wait promotion, and terminal failure; expired leases are abandoned and retried or failed. No active task executor or dead-letter workflow is configured.
 - [ ] Cancellation and timeout
 - [ ] Dead-letter/recovery handling — PARTIAL; expired attempts are marked abandoned and exhausted tasks become failed; dedicated dead-letter storage, inspection, and replay controls remain.
@@ -187,3 +187,5 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Security review, deployment review, and production release checks are not complete. The threat model is a draft, not approval.
 - [ ] Cloudflare provisioning and staging writes require explicit approval; production changes, merge, and deployment remain prohibited without separate explicit approval.
 - [ ] The repository has no committed dependency lockfile; reproducible dependency installation remains open.
+
+- [x] Added a template-only hourly Cron Trigger for the existing task-lease/retry maintenance handler and explicitly set `TASK_MAINTENANCE_ENABLED=false` in the template. No Cloudflare configuration was deployed or changed; runtime remains disabled pending owner-approved infrastructure and migration verification.
