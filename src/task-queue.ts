@@ -112,6 +112,7 @@ export async function claimNextTask(
       .bind(attemptId, organizationId, organizationId, leaseToken, eventId, organizationId),
     db.prepare(`UPDATE tasks
       SET status = 'queued', attempt_count = CASE WHEN attempt_count > 0 THEN attempt_count - 1 ELSE 0 END,
+          started_at = CASE WHEN attempt_count = 1 THEN NULL ELSE started_at END,
           lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
       WHERE organization_id = ? AND lease_owner = ? AND status = 'leased'
         AND (NOT EXISTS (SELECT 1 FROM task_attempts WHERE id = ? AND organization_id = ?)
