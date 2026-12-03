@@ -34,6 +34,8 @@ jobs:
         run: npm run typecheck
       - name: JavaScript syntax check
         run: node --check public/app.js
+      - name: UI integrity check
+        run: node .github/scripts/check-ui-integrity.mjs
       - name: Validate D1 migration schema with SQLite
         run: python3 .github/scripts/validate-migration.py
       - name: Unit tests
