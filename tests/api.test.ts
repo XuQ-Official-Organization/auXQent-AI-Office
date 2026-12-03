@@ -1080,4 +1080,39 @@ describe("HTTP API boundary", () => {
     expect(statements.some(sql => sql.includes("revision = revision + 1") && sql.includes("status = 'draft'"))).toBe(true);
   });
 
+  it("cancels a draft Central Agent plan with an audit event and revision guard", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("FROM central_agent_plans")) return { createdBy: "member-1", status: "draft", revision: 3 };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return [{ results: [{ revision: 4 }] }, { meta: { changes: 1 } }]; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans/plan-1", {
+        method: "DELETE",
+        headers: { origin: "https://nexus.example.test" },
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { cancelled: boolean; revision: number; executionEnabled: boolean };
+    expect(body.cancelled).toBe(true);
+    expect(body.revision).toBe(4);
+    expect(body.executionEnabled).toBe(false);
+    expect(statements.some(sql => sql.includes("status = 'cancelled'") && sql.includes("revision = ?"))).toBe(true);
+    expect(statements.some(sql => sql.includes("central_agent.plan.cancel"))).toBe(true);
+  });
+
 });
