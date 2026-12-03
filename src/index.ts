@@ -892,13 +892,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (!approvalId) return error("INVALID_APPROVAL_ID", "The approval request ID is invalid.", 400, requestId);
       const approval = await env.DB.prepare(
         "SELECT id, action_type AS actionType, status FROM approval_requests WHERE id = ? AND organization_id = ?"
-      ).bind(approvalId, member.organizationId).first<{ id: string; actionType: string; status: string }>();
+      ).bind(approvalId, member.organizationId).first<{ id: string; actionType: string; targetType: string; targetId: string; status: string }>();
       if (!approval) return error("APPROVAL_NOT_FOUND", "The approval request was not found.", 404, requestId);
       if (approval.status !== "pending") {
         return error("APPROVAL_ALREADY_DECIDED", "This approval request is no longer pending.", 409, requestId);
       }
 
-      const updateResults = await env.DB.batch([
+      const decisionStatements = [
         env.DB.prepare(
           `UPDATE approval_requests
               SET status = ?, decided_by = ?, decision_reason = ?,
@@ -906,15 +906,34 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
             WHERE id = ? AND organization_id = ? AND status = 'pending'
               AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))`
         ).bind(decisionValue, member.id, reason, approvalId, member.organizationId),
-        env.DB.prepare(
-          `INSERT INTO audit_events
-            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, reason, correlation_id, metadata_json)
-           SELECT ?, ?, 'member', ?, 'approval.decide', 'approval', ?, ?, ?, ?, ?
-           WHERE changes() = 1`
-        ).bind(crypto.randomUUID(), member.organizationId, member.id, approvalId, decisionValue, reason, requestId, JSON.stringify({ actionType: approval.actionType })),
-      ]);
+      ];
+      const isCentralPlanApproval = approval.actionType === "central_agent.plan.execute" &&
+        approval.targetType === "central_agent_plan";
+      if (isCentralPlanApproval) {
+        decisionStatements.push(env.DB.prepare(
+          `UPDATE central_agent_plans
+              SET status = ?, revision = revision + 1,
+                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id = ? AND organization_id = ? AND status = 'pending_approval'
+              AND changes() = 1`
+        ).bind(decisionValue === "approved" ? "approved" : "rejected",
+          approval.targetId, member.organizationId));
+      }
+      decisionStatements.push(env.DB.prepare(
+        `INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+           outcome, reason, correlation_id, metadata_json)
+         SELECT ?, ?, 'member', ?, 'approval.decide', 'approval', ?, ?, ?, ?, ?
+         WHERE changes() = 1`
+      ).bind(crypto.randomUUID(), member.organizationId, member.id, approvalId,
+        decisionValue, reason, requestId,
+        JSON.stringify({ actionType: approval.actionType, targetType: approval.targetType, targetId: approval.targetId })));
+      const updateResults = await env.DB.batch(decisionStatements);
       if (updateResults[0]?.meta.changes !== 1) {
         return error("APPROVAL_EXPIRED_OR_CHANGED", "The approval expired or was already decided.", 409, requestId);
+      }
+      if (isCentralPlanApproval && updateResults[1]?.meta.changes !== 1) {
+        return error("PLAN_APPROVAL_CONFLICT", "The plan was not awaiting this approval decision.", 409, requestId);
       }
       return json({ approval: { id: approvalId, status: decisionValue, decidedBy: member.id } }, 200, requestId);
     }
