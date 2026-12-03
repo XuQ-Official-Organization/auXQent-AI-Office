@@ -31,6 +31,7 @@
         <button class="nav-item" data-view="automation"><span>⟳</span> Automation</button>
         <button class="nav-item" data-view="analytics"><span>▥</span> Analytics</button>
         <button class="nav-item" data-view="monitoring"><span>◉</span> Monitoring</button>
+        <button class="nav-item" data-view="incidents"><span>!</span> Incidents</button>
         <button class="nav-item" data-view="security"><span>⬡</span> Security & Audit</button>
         <button class="nav-item" data-view="administration"><span>⚙</span> Administration</button>
       </nav>
@@ -67,6 +68,7 @@
           <button class="button button-quiet" id="new-lesson-button" hidden>＋ Record lesson</button>
           <button class="button button-quiet" id="new-invitation-button" hidden>＋ Invite member</button>
           <button class="button button-quiet" id="accept-invitation-button" hidden>Accept invitation</button>
+          <button class="button button-quiet" id="new-incident-button" hidden>＋ Report incident</button>
           <button class="button button-primary" id="new-task-button" disabled title="Sign in to create a draft task">＋ New task</button>
         </div>
       </section>
@@ -301,6 +303,17 @@
           <p class="subtle-label">Saving creates a revision and audit record. This does not activate the agent or enable AI execution.</p>
           <div class="modal-actions"><button type="submit" class="button button-primary" id="save-agent-instructions">Save instructions</button></div>
           <p id="agent-instructions-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="incident-dialog" class="modal" aria-labelledby="incident-dialog-title">
+        <form id="incident-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">OPERATIONS</p><h2 id="incident-dialog-title">Report incident</h2></div><button type="button" class="icon-button" id="close-incident-dialog" aria-label="Close">×</button></div>
+          <label class="field-label" for="incident-title">Title</label><input id="incident-title" maxlength="160" required>
+          <label class="field-label" for="incident-severity">Severity</label><select id="incident-severity"><option value="info">Info</option><option value="warning" selected>Warning</option><option value="error">Error</option><option value="critical">Critical</option></select>
+          <label class="field-label" for="incident-source">Source</label><input id="incident-source" maxlength="120" value="manual" required>
+          <label class="field-label" for="incident-details">Details</label><textarea id="incident-details" maxlength="4000" rows="4"></textarea>
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-incident">Create incident</button></div>
+          <p id="incident-form-error" class="form-error" role="alert"></p>
         </form>
       </dialog>
 </body>
