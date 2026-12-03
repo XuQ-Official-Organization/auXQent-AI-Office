@@ -42,9 +42,11 @@ export async function scheduleDueAutomations(
   const query = await db.prepare(
     `SELECT id, organization_id AS organizationId,
             trigger_config AS triggerConfig, created_at AS createdAt
-       FROM automations
-      WHERE status = 'active' AND trigger_type = 'schedule'
-      ORDER BY organization_id, id
+       FROM automations a
+       JOIN organizations o ON o.id = a.organization_id
+      WHERE a.status = 'active' AND a.trigger_type = 'schedule'
+        AND o.status = 'active'
+      ORDER BY a.organization_id, a.id
       LIMIT 250`
   ).all<ScheduledAutomation>();
 
