@@ -2157,11 +2157,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("POLICY_DENIED", decision.reason, 403, requestId);
       }
       const document = await env.DB.prepare(
-        "SELECT id, created_by AS createdBy, visibility FROM knowledge_documents WHERE id = ? AND organization_id = ?"
-      ).bind(documentId, member.organizationId).first<{ id: string; createdBy: string | null; visibility: string }>();
+        "SELECT id, project_id AS projectId, created_by AS createdBy, visibility FROM knowledge_documents WHERE id = ? AND organization_id = ?"
+      ).bind(documentId, member.organizationId).first<{ id: string; projectId: string | null; createdBy: string | null; visibility: string }>();
       if (!document || (document.visibility === "private" && document.createdBy !== member.id && member.role !== "owner" && member.role !== "admin")) {
         return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
       }
+      if (document.visibility === "project" && document.projectId && !(await projectAccessAllowed(env, member.organizationId, document.projectId, member))) return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
       const result = await env.DB.prepare(
         `SELECT id, document_id AS documentId, revision, title, content,
                 changed_by AS changedBy, created_at AS createdAt
@@ -2228,12 +2229,13 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("POLICY_DENIED", decision.reason, 403, requestId);
       }
       const existing = await env.DB.prepare(
-        `SELECT id, created_by AS createdBy, visibility, revision
+        `SELECT id, project_id AS projectId, created_by AS createdBy, visibility, revision
            FROM knowledge_documents WHERE id = ? AND organization_id = ?`
-      ).bind(documentId, member.organizationId).first<{ id: string; createdBy: string | null; visibility: string; revision: number }>();
+      ).bind(documentId, member.organizationId).first<{ id: string; projectId: string | null; createdBy: string | null; visibility: string; revision: number }>();
       if (!existing || (existing.visibility === "private" && existing.createdBy !== member.id && member.role !== "owner" && member.role !== "admin")) {
         return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
       }
+      if (existing.visibility === "project" && existing.projectId && !(await projectAccessAllowed(env, member.organizationId, existing.projectId, member, "write"))) return error("DOCUMENT_NOT_FOUND", "The knowledge document was not found or is not accessible.", 404, requestId);
       if (existing.revision !== expectedRevision) {
         return error("REVISION_CONFLICT", "The document changed since you opened it. Reload before editing.", 409, requestId);
       }
