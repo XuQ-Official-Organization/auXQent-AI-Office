@@ -31,7 +31,7 @@ const permissions: Record<Role, ReadonlySet<string>> = {
     "approval.read", "approval.decide", "approval.request", "automation.read", "automation.manage",
     "analytics.read", "audit.read", "provider.read", "provider.configure", "provider.invoke", "mcp.read",
     "mcp.execute", "automation.enable", "external.send", "production.deploy",
-    "secrets.write", "data.export", "data.delete",
+    "secrets.write", "data.export", "data.delete", "central_agent.plan.execute",
   ]),
   admin: new Set([
     "organization.read", "member.read", "member.manage",
@@ -74,6 +74,7 @@ export const approvalGatedActions = new Set([
   "billing.enable",
   "data.export",
   "data.delete",
+  "central_agent.plan.execute",
 ]);
 
 export function evaluatePolicy(context: PolicyContext): PolicyDecision {
