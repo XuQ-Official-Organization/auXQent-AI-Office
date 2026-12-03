@@ -639,4 +639,22 @@ describe("HTTP API boundary", () => {
     }
   });
 
+  it("applies the global CSRF origin gate to every state-changing API route", async () => {
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/future-mutation", {
+        method: "POST",
+        headers: {
+          origin: "https://attacker.example",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ action: "mutate" }),
+      }),
+      env,
+      context,
+    );
+    expect(response.status).toBe(403);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("ORIGIN_REJECTED");
+  });
+
 });
