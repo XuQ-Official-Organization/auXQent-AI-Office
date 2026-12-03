@@ -43,6 +43,9 @@ describe("HTTP API boundary", () => {
     const body = await response.json() as { member: typeof authState.member };
     expect(body.member.id).toBe("member-1");
     expect(body.member.organizationId).toBe("org-1");
+    expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("x-frame-options")).toBe("DENY");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
   it("rejects cross-origin organization mutations before database access", async () => {
