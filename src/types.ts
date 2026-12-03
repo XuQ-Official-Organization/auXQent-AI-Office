@@ -7,6 +7,7 @@ export interface Env {
   APP_ORIGIN?: string;
   TASK_MAINTENANCE_ENABLED?: string;
   AUTOMATION_SCHEDULER_ENABLED?: string;
+  AUTOMATION_RUN_RECOVERY_ENABLED?: string;
 }
 
 export interface AuthenticatedMember {
