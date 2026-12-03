@@ -590,9 +590,10 @@ describe("HTTP API boundary", () => {
       context,
     );
     expect(response.status).toBe(200);
-    expect(statements).toHaveLength(1);
-    expect(statements[0]!.sql).toContain("organization_id = ? AND member_id = ?");
-    expect(statements[0]!.values).toEqual(["notice-1", "org-1", "member-1"]);
+    expect(statements).toHaveLength(2);
+    expect(statements[0]!.sql).toContain("api_rate_limits");
+    expect(statements[1]!.sql).toContain("organization_id = ? AND member_id = ?");
+    expect(statements[1]!.values).toEqual(["notice-1", "org-1", "member-1"]);
   });
 
   it("denies participant changes by non-creator members and validates conversation scope before deletion", async () => {
