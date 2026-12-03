@@ -747,6 +747,44 @@ describe("HTTP API boundary", () => {
   });
 
 
+
+  it("allows an authorized tenant member to cancel only a pending automation run", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const batches: string[][] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() {
+            if (sql.includes("SELECT id FROM automation_runs")) return { id: "run-1" };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch(items: Array<{ sql?: string }>) {
+        batches.push(items.map(item => item.sql || ""));
+        return [{ results: [{ id: "run-1" }] }, { meta: { changes: 1 } }];
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/automations/automation-1/runs/run-1/cancel", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test" },
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { run: { id: string; status: string } };
+    expect(body.run).toEqual({ id: "run-1", automationId: "automation-1", status: "cancelled" });
+    expect(statements.some(item => item.sql.includes("automation_runs") && item.values.includes("org-1"))).toBe(true);
+    expect(batches[0]![0]).toContain("status = 'pending'");
+    expect(batches[0]![1]).toContain("automation.run.cancelled");
+  });
+
   it("creates a tenant-scoped export request and a pending owner approval without executing it", async () => {
     const batches: string[][] = [];
     const database = {
