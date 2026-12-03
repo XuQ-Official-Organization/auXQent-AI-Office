@@ -5,6 +5,7 @@ export interface Env {
   ACCESS_AUD: string;
   OWNER_EMAIL: string;
   APP_ORIGIN?: string;
+  TASK_MAINTENANCE_ENABLED?: string;
 }
 
 export interface AuthenticatedMember {
