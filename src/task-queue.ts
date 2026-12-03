@@ -14,14 +14,14 @@ interface QueueStatement {
   bind(...values: unknown[]): QueueStatement;
 }
 
-interface QueueBatchResult<T> {
-  results?: T[];
+interface QueueBatchResult {
+  results?: TaskQueueRow[];
   meta?: { changes?: number };
 }
 
 export interface TaskQueueDatabase {
   prepare(sql: string): QueueStatement;
-  batch<T = unknown>(statements: QueueStatement[]): Promise<QueueBatchResult<T>[]>;
+  batch(statements: QueueStatement[]): Promise<QueueBatchResult[]>;
 }
 
 /**
@@ -48,7 +48,7 @@ export async function claimNextTask(
   const eventId = crypto.randomUUID();
   const leaseToken = crypto.randomUUID();
 
-  const results = await db.batch<TaskQueueRow>([
+  const results = await db.batch([
     db.prepare(`UPDATE tasks
       SET status = 'leased',
           lease_owner = ?,
