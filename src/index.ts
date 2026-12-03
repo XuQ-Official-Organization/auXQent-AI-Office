@@ -2548,6 +2548,39 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ lesson: { id, projectId, title, lesson, sourceTaskId } }, 201, requestId);
     }
 
+    const automationRunsMatch = url.pathname.match(/^\/api\/automations\/([^/]+)\/runs$/);
+    if (automationRunsMatch && request.method === "GET") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "automation.read" });
+      if (decision.effect !== "allow") {
+        return error("POLICY_DENIED", decision.reason, 403, requestId);
+      }
+      const automationId = decodeURIComponent(automationRunsMatch[1]!);
+      if (!automationId || automationId.length > 128) {
+        return error("INVALID_AUTOMATION_ID", "The automation identifier is invalid.", 400, requestId);
+      }
+      const automation = await env.DB.prepare(
+        "SELECT id FROM automations WHERE id = ? AND organization_id = ?"
+      ).bind(automationId, member.organizationId).first<{ id: string }>();
+      if (!automation) {
+        return error("AUTOMATION_NOT_FOUND", "The automation does not exist in this organization.", 404, requestId);
+      }
+      const rawLimit = Number(url.searchParams.get("limit") || "25");
+      if (!Number.isInteger(rawLimit) || rawLimit < 1 || rawLimit > 100) {
+        return error("INVALID_LIMIT", "The limit must be an integer between 1 and 100.", 400, requestId);
+      }
+      const runs = await env.DB.prepare(
+        `SELECT r.id, r.automation_id AS automationId, r.status,
+                r.result_summary AS resultSummary, r.error_code AS errorCode,
+                r.started_at AS startedAt, r.finished_at AS finishedAt, r.created_at AS createdAt
+           FROM automation_runs r
+           INNER JOIN automations a
+             ON a.id = r.automation_id AND a.organization_id = r.organization_id
+          WHERE r.organization_id = ? AND r.automation_id = ?
+          ORDER BY r.created_at DESC LIMIT ?`
+      ).bind(member.organizationId, automationId, rawLimit).all();
+      return json({ items: runs.results }, 200, requestId);
+    }
+
     const listRoutes = [
       ["/api/agents", "agents"],
       ["/api/projects", "projects"],
