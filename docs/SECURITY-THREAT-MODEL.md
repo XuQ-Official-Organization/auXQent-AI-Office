@@ -2,7 +2,7 @@
 
 Status: **DRAFT — NOT A SECURITY APPROVAL**
 
-This document records the trust boundaries and minimum controls required before staging or production. It does not replace an independent security review.
+This document records the trust boundaries and minimum controls required before production. It does not replace an independent security review.
 
 ## Assets
 
@@ -20,7 +20,7 @@ This document records the trust boundaries and minimum controls required before 
 3. **Tenant to tenant:** Every data query and mutation must include the active organization ID. IDs supplied by the client are untrusted references.
 4. **Member to agent:** Agents must not inherit member permissions. A future agent runtime needs its own identity, scoped capability grants, and server-side policy evaluation.
 5. **Workspace to external services:** Provider, automation, deployment, and MCP integrations are disabled until individually reviewed and explicitly approved.
-6. **Staging to production:** Staging and production credentials, databases, secrets, and deployment permissions must remain separate.
+6. **Development/test tooling to production:** No deployed staging environment is used. Test data and test credentials must remain isolated from the single production environment.
 
 ## Threats and required mitigations
 
@@ -62,6 +62,6 @@ This document records the trust boundaries and minimum controls required before 
 - Queue concurrency, idempotency, retry, lease-expiry, cancellation, and recovery tests.
 - Free-quota exhaustion tests with zero paid fallback.
 - MCP deny-by-default, endpoint validation, grant expiry/revocation, approval, and emergency-disable tests.
-- D1 migration tested on isolated staging data; backup and restore drill.
+- D1 migration tested against ephemeral SQLite test data; production D1 migration and backup/restore verification remain gated.
 - Mobile viewport, keyboard accessibility, and browser E2E evidence.
 - Release candidate approval and separate production deployment approval.
