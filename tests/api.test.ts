@@ -283,6 +283,34 @@ describe("HTTP API boundary", () => {
     expect(statements.some((sql) => sql.includes("project_members"))).toBe(true);
   });
 
+  it("hides project knowledge revisions from non-members", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first() {
+            if (sql.includes("SELECT CASE")) return { allowed: 0 };
+            return { id: "doc-1", projectId: "project-1", createdBy: "other-member", visibility: "project" };
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/knowledge/doc-1/revisions"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(404);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("DOCUMENT_NOT_FOUND");
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
