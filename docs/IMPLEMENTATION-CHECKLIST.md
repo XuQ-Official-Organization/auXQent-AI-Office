@@ -50,7 +50,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Bounded retries and backoff — PARTIAL; pure bounded backoff helper is tested, but no execution retry worker.
 - [ ] Cancellation and timeout
 - [ ] Dead-letter/recovery handling
-- [ ] Task result and artifact provenance — IN PROGRESS; tenant-scoped artifact create/list APIs with SHA-256 and provenance, event history, task detail UI, and tenant/project-scoped attempt-history API; worker-produced artifacts, lease lifecycle, and E2E tests remain.
+- [ ] Task result and artifact provenance — IN PROGRESS; tenant-scoped artifact create/list APIs with SHA-256 and provenance, event history, task detail UI, tenant/project-scoped attempt-history API, and execution-attempt detail UI; worker-produced artifacts, lease lifecycle, and E2E tests remain.
 
 ## F. AI Office experience
 - [ ] Office overview/dashboard
@@ -58,7 +58,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Agent work status and activity
 - [ ] Task board and task detail
 - [ ] Messenger and task-linked conversations — IN PROGRESS; conversation participant APIs, roster UI, membership-scoped visibility, message notifications, and read-state tracking; task linking and full notification delivery remain.
-- [ ] Notifications and unread state — IN PROGRESS; member-scoped list/unread-count/read APIs exist; notification generation and UI badge/inbox remain.
+- [ ] Notifications and unread state — IN PROGRESS; member-scoped list/unread-count/read APIs, automatic unread-count navigation badge, notification event generation for key flows, and tenant-isolation/read-state API tests exist; notification inbox pagination, delivery channels, and browser E2E remain.
 - [ ] Mobile responsive layout
 - [ ] Accessibility and keyboard support
 
@@ -151,6 +151,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Automation schedule configuration validation and interval form added; CI run #461 passed for commit `1e6eb4bc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Schedules remain paused and no scheduler/action runtime is enabled.
 - [x] Tenant-scoped task attempt-history API and authorization tests added; CI run #468 passed for commit `8c6880dc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests).
 - [x] Atomic daily AI request quota reservation helper and boundary tests added; CI run #477 passed for commit `7cea3caf` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Provider adapter integration and token accounting remain incomplete.
+- [x] Notification unread-count navigation badge and task execution-attempt detail panel added; CI run #496 passed for commit `b16737dd` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Notification tenant/read-state API tests are included in this passing run.
 - [x] CI migration validator runs every SQL migration against ephemeral SQLite and checks the operational schema.
 - [x] Pure orchestration primitives for dependency graph validation/order, bounded retry backoff, lease expiry, and quota guards have unit tests.
 - [x] Tenant-scoped milestone list/create/status-update APIs and project milestone UI.
