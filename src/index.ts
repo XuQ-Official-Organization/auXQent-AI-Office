@@ -2695,6 +2695,7 @@ export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if (env.TASK_MAINTENANCE_ENABLED !== "true") return;
     ctx.waitUntil((async () => {
+      try {
       const organizations = await env.DB.prepare(
         "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 50"
       ).all<{ id: string }>();
@@ -2717,6 +2718,9 @@ export default {
         retriesPromoted: promoted,
         organizationFailures: failures,
       }));
+      } catch (cause) {
+        console.error(JSON.stringify({ event: "task_queue_maintenance_error", errorName: cause instanceof Error ? cause.name : "UnknownError" }));
+      }
     })());
   },
 };
