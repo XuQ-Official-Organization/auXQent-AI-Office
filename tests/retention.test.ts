@@ -98,13 +98,17 @@ describe("bounded retention cleanup", () => {
   });
 
   it("does not delete when the audit record cannot be created", async () => {
+    let queryIndex = 0;
     const db: RetentionDatabase = {
       prepare() {
         return {
           bind() { return this; },
-          all: async <T>() => ({ results: [
-            { recordType: "notifications", retentionDays: 30 },
-          ] as T[] }),
+          all: async <T>() => {
+            const rows = queryIndex++ === 0
+              ? [{ recordType: "notifications", retentionDays: 30 }]
+              : [{ count: 3 }];
+            return { results: rows as T[] };
+          },
         };
       },
       batch: vi.fn(async () => [
