@@ -57,7 +57,7 @@ describe("typed task execution worker", () => {
       },
     };
     const result = await runTaskExecutionTick(
-      database as never, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 2,
+      database as never, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 2, () => "2026-12-03T10:00:00.000Z",
     );
     expect(result).toEqual({ claimed: 1, completed: 1, failed: 0, leaseLost: 0 });
     expect(batches[0]?.[0]).toContain("task.artifact.create_text");
@@ -96,7 +96,7 @@ describe("typed task execution worker", () => {
       },
     };
     const result = await runTaskExecutionTick(
-      database as never, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 1,
+      database as never, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 1, () => "2026-12-03T10:00:00.000Z",
     );
     expect(result).toEqual({ claimed: 1, completed: 0, failed: 1, leaseLost: 0 });
     expect(batches[2]?.[0]).toContain("task.failed_attempt");
