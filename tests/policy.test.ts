@@ -214,4 +214,18 @@ describe("evaluatePolicy", () => {
       action: "member.manage",
     }).effect).toBe("deny");
   });
+  it("requires a verified owner approval before Central Agent plan execution", () => {
+    expect(evaluatePolicy({
+      actorId: "owner-1", role: "owner", action: "central_agent.plan.execute",
+    }).effect).toBe("require_approval");
+    expect(evaluatePolicy({
+      actorId: "owner-1", role: "owner", action: "central_agent.plan.execute",
+      approvalVerified: true, approvalApproverId: "owner-1", approvalApproverRole: "owner",
+    }).effect).toBe("allow");
+    expect(evaluatePolicy({
+      actorId: "admin-1", role: "admin", action: "central_agent.plan.execute",
+      approvalVerified: true, approvalApproverId: "owner-1", approvalApproverRole: "owner",
+    }).effect).toBe("deny");
+  });
+
 });
