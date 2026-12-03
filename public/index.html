@@ -290,5 +290,16 @@
           <p id="accept-invitation-error" class="form-error" role="alert"></p>
         </form>
       </dialog>
+      <dialog id="agent-instructions-dialog" class="modal" aria-labelledby="agent-instructions-title">
+        <form id="agent-instructions-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">AI WORKFORCE</p><h2 id="agent-instructions-title">Agent instructions</h2></div><button type="button" class="icon-button" id="close-agent-instructions" aria-label="Close">×</button></div>
+          <input type="hidden" id="agent-instructions-id"><input type="hidden" id="agent-instructions-updated-at">
+          <label class="field-label" for="agent-instructions-text">Operating instructions</label>
+          <textarea id="agent-instructions-text" rows="10" maxlength="10000" required></textarea>
+          <p class="subtle-label">Saving creates a revision and audit record. This does not activate the agent or enable AI execution.</p>
+          <div class="modal-actions"><button type="submit" class="button button-primary" id="save-agent-instructions">Save instructions</button></div>
+          <p id="agent-instructions-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
 </body>
 </html>
