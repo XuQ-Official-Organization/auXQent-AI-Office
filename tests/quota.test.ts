@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { reserveDailyRequest } from "../src/quota";
+import { recordDailyUsageUnits, reserveDailyRequest } from "../src/quota";
 
 describe("atomic daily AI quota reservation", () => {
   it("uses a tenant/provider/model/day-scoped atomic upsert", async () => {
@@ -48,4 +48,31 @@ describe("atomic daily AI quota reservation", () => {
     await expect(reserveDailyRequest(db, "org-a", "provider", "model", 1.5)).rejects.toThrow("hard limit");
     expect(prepare).not.toHaveBeenCalled();
   });
+
+  it("records input and output units only against an existing tenant daily reservation", async () => {
+    const first = vi.fn(async () => ({ organizationId: "org-a" }));
+    const bind = vi.fn(() => ({ first }));
+    const prepare = vi.fn((sql: string) => ({ bind }));
+    const db = { prepare } as never;
+    const recorded = await recordDailyUsageUnits(
+      db, "org-a", "free-provider", "free-model", 120, 80,
+      new Date("2026-12-03T12:00:00.000Z"),
+    );
+    expect(recorded).toBe(true);
+    expect(bind).toHaveBeenCalledWith(120, 80, "org-a", "free-provider", "free-model", "2026-12-03");
+    expect(prepare.mock.calls[0]![0]).toContain("request_count > 0");
+  });
+
+  it("returns false when no daily reservation exists and rejects invalid usage units", async () => {
+    const db = {
+      prepare: () => ({ bind: () => ({ first: async () => null }) }),
+    } as never;
+    await expect(recordDailyUsageUnits(
+      db, "org-a", "provider", "model", 10, 5,
+      new Date("2026-12-03T00:00:00.000Z"),
+    )).resolves.toBe(false);
+    await expect(recordDailyUsageUnits(db, "org-a", "provider", "model", -1, 1)).rejects.toThrow("Usage units");
+    await expect(recordDailyUsageUnits(db, "org-a", "provider", "model", 0, 0)).rejects.toThrow("Usage units");
+  });
+
 });
