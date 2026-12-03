@@ -473,6 +473,64 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
 
   try {
+    if (url.pathname === "/api/central-agent/plans" && request.method === "GET") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
+      if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
+      const plans = await env.DB.prepare(
+        `SELECT id, goal, status, revision, created_at AS createdAt, updated_at AS updatedAt
+           FROM central_agent_plans
+          WHERE organization_id = ?
+            AND (? IN ('owner','admin') OR created_by = ?)
+          ORDER BY created_at DESC LIMIT 50`
+      ).bind(member.organizationId, member.role, member.id).all();
+      return json({ items: plans.results }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/central-agent/plans" && request.method === "POST") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.create" });
+      if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send the Central Agent plan as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) {
+        return error("BODY_TOO_LARGE", "The plan request exceeds the 16 KB limit.", 413, requestId);
+      }
+      let input: unknown;
+      try {
+        input = JSON.parse(rawBody);
+      } catch {
+        return error("INVALID_BODY", "The plan request must contain valid JSON.", 400, requestId);
+      }
+      const agents = await env.DB.prepare(
+        "SELECT id FROM agents WHERE organization_id = ? AND status = 'active'"
+      ).bind(member.organizationId).all<{ id: string }>();
+      const validation = validateCentralAgentPlan(input, (agents.results || []).map(agent => agent.id));
+      if (!validation.valid || !validation.goal) {
+        return json({ valid: false, errors: validation.errors, executionEnabled: false }, 422, requestId);
+      }
+      const planId = crypto.randomUUID();
+      const planJson = JSON.stringify({ goal: validation.goal, tasks: validation.tasks });
+      const dispatchOrderJson = JSON.stringify(validation.dispatchOrder);
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO central_agent_plans
+          (id, organization_id, created_by, goal, plan_json, dispatch_order_json, status)
+          VALUES (?, ?, ?, ?, ?, ?, 'draft')`)
+          .bind(planId, member.organizationId, member.id, validation.goal, planJson, dispatchOrderJson),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+           outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'central_agent.plan.draft', 'central_agent_plan',
+                  ?, 'allowed', ?, ?)`)
+          .bind(crypto.randomUUID(), member.organizationId, member.id, planId, requestId,
+            JSON.stringify({ taskCount: validation.tasks.length, executionEnabled: false })),
+      ]);
+      return json({
+        plan: { id: planId, goal: validation.goal, tasks: validation.tasks,
+          dispatchOrder: validation.dispatchOrder, status: "draft", executionEnabled: false },
+      }, 201, requestId);
+    }
+
     if (url.pathname === "/api/central-agent/plans/validate" && request.method === "POST") {
       const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.create" });
       if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
