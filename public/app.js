@@ -173,6 +173,14 @@ function renderRecords(items, label) {
       read.textContent = "Mark read";
       row.append(read);
     }
+    if (activeView === "automation" && item.id) {
+      const history = document.createElement("button");
+      history.type = "button";
+      history.className = "record-action";
+      history.dataset.automationRuns = item.id;
+      history.textContent = "Run history";
+      row.append(history);
+    }
     if (activeView === "messenger" && item.id) {
       const open = document.createElement("button");
       open.type = "button";
@@ -1075,6 +1083,26 @@ $("data-list").addEventListener("click", async (event) => {
     $("conversation-dialog").showModal();
     try { await Promise.all([loadConversationMessages(), loadConversationParticipants()]); }
     catch (error) { $("conversation-messages").textContent = error.message; $("conversation-participants").textContent = error.message; }
+    return;
+  }
+  const automationHistoryButton = event.target.closest("button[data-automation-runs]");
+  if (automationHistoryButton) {
+    const automationId = automationHistoryButton.dataset.automationRuns;
+    automationHistoryButton.disabled = true;
+    try {
+      const data = await api(`/api/automations/${encodeURIComponent(automationId)}/runs?limit=25`);
+      const summary = (data.items || []).map((run) =>
+        [run.status, run.createdAt, run.resultSummary, run.errorCode ? `Error: ${run.errorCode}` : ""].filter(Boolean).join(" · ")
+      );
+      const meta = automationHistoryButton.parentElement?.querySelector("small");
+      if (meta) meta.textContent = summary.length ? summary.join(" | ") : "No execution history. Automation runtime is not enabled.";
+      automationHistoryButton.textContent = "Refresh history";
+    } catch (error) {
+      const meta = automationHistoryButton.parentElement?.querySelector("small");
+      if (meta) meta.textContent = error.message;
+    } finally {
+      automationHistoryButton.disabled = false;
+    }
     return;
   }
   const removeParticipant = event.target.closest("button[data-participant-remove]");
