@@ -25,14 +25,14 @@ describe("atomic D1 task claiming", () => {
           leaseExpiresAt: "2026-12-03T10:01:00.000Z",
           leaseToken: "lease-token-1",
         }],
-      }, { meta: { changes: 1 } }, { meta: { changes: 1 } }]),
+      }, { meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 0 } }, { meta: { changes: 0 } }]),
     };
     const result = await claimNextTask(
       db, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 60,
     );
     expect(result?.id).toBe("task-1");
     expect(db.batch).toHaveBeenCalledTimes(1);
-    expect(statements).toHaveLength(3);
+    expect(statements).toHaveLength(5);
     expect(statements[0]!.sql).toContain("dependency.status <> 'succeeded'");
     expect(statements[0]!.sql).toContain("t.status = 'queued'");
     expect(statements[0]!.sql).toContain("o.status = 'active'");
@@ -40,6 +40,9 @@ describe("atomic D1 task claiming", () => {
     expect(statements[0]!.sql).toContain("RETURNING");
     expect(statements[1]!.sql).toContain("INSERT INTO task_attempts");
     expect(statements[2]!.sql).toContain("INSERT INTO task_events");
+    expect(statements[2]!.sql).toContain("changes() = 1");
+    expect(statements[3]!.sql).toContain("DELETE FROM task_attempts");
+    expect(statements[4]!.sql).toContain("SET status = 'queued'");
   });
 
   it("fails closed when a claimed task lacks its attempt or event record", async () => {
@@ -51,17 +54,24 @@ describe("atomic D1 task claiming", () => {
           priority: 4, attemptCount: 1, maxAttempts: 3,
           leaseExpiresAt: "2026-12-03T10:01:00.000Z", leaseToken: "lease-token-1",
         }],
-      }, { meta: { changes: 0 } }, { meta: { changes: 1 } }]),
+      }, { meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 1 } }]),
+    };
+    const statements: string[] = [];
+    const wrappedDb: TaskQueueDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: db.batch,
     };
     await expect(claimNextTask(
-      db, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 60,
-    )).rejects.toThrow("transaction was incomplete");
+      wrappedDb, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 60,
+    )).rejects.toThrow("rolled back");
+    expect(statements).toHaveLength(5);
+    expect(statements[4]).toContain("SET status = 'queued'");
   });
 
   it("returns null when no eligible task was claimed", async () => {
     const db: TaskQueueDatabase = {
       prepare: () => ({ bind() { return this; } }),
-      batch: vi.fn(async () => [{ results: [] }, { meta: { changes: 0 } }, { meta: { changes: 0 } }]),
+      batch: vi.fn(async () => [{ results: [] }, { meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 0 } }, { meta: { changes: 0 } }]),
     };
     await expect(claimNextTask(db, "org-1", "worker-1", "2026-12-03T10:00:00.000Z")).resolves.toBeNull();
   });
