@@ -254,12 +254,15 @@ export async function recoverExpiredAutomationRuns(
     db.prepare(`INSERT INTO audit_events
       (id, organization_id, actor_type, action, target_type, target_id,
        outcome, correlation_id, metadata_json)
-      SELECT lower(hex(randomblob(16))), organization_id, 'system',
-             'automation.run.lease_expired', 'automation_run', id,
-             'error', id, ?
-        FROM automation_runs
-       WHERE organization_id = ? AND error_code = 'LEASE_EXPIRED'
-         AND updated_at = ?`)
+      SELECT lower(hex(randomblob(16))), r.organization_id, 'system',
+             'automation.run.lease_expired', 'automation_run', r.id,
+             'error', r.id, ?
+        FROM automation_run_attempts aa
+        JOIN automation_runs r ON r.id = aa.run_id AND r.organization_id = aa.organization_id
+       WHERE aa.organization_id = ? AND aa.status = 'abandoned'
+         AND aa.error_code = 'LEASE_EXPIRED' AND aa.finished_at = ?
+         AND r.error_code = 'LEASE_EXPIRED' AND r.lease_token IS NULL
+         AND r.attempt_count = aa.attempt_number`)
       .bind(JSON.stringify({ retryScheduled: true }), organizationId, now),
   ]);
   return results[1]?.results?.length ?? 0;
