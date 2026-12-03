@@ -8,10 +8,10 @@ describe("bounded retention cleanup", () => {
       prepare(sql) {
         return {
           bind() { statements.push(sql); return this; },
-          all: async () => ({ results: [
+          all: async <T>() => ({ results: [
             { recordType: "notifications", retentionDays: 30 },
             { recordType: "metric_snapshots", retentionDays: 90 },
-          ] }),
+          ] as T[] }),
         };
       },
       batch: vi.fn(async () => [
@@ -33,7 +33,7 @@ describe("bounded retention cleanup", () => {
   });
 
   it("does not query or delete records for inactive organizations", async () => {
-    const all = vi.fn(async () => ({ results: [] }));
+    const all = vi.fn(async <T>() => ({ results: [] as T[] }));
     const batch = vi.fn();
     const db: RetentionDatabase = {
       prepare(sql) { return { bind() { return this; }, all }; },
@@ -52,11 +52,11 @@ describe("bounded retention cleanup", () => {
       prepare() {
         return {
           bind() { return this; },
-          all: async () => ({ results: [
+          all: async <T>() => ({ results: [
             { recordType: "notifications", retentionDays: 0 },
             { recordType: "metric_snapshots", retentionDays: 3651 },
             { recordType: "audit_events", retentionDays: 1 },
-          ] }),
+          ] as T[] }),
         };
       },
       batch,
@@ -70,7 +70,7 @@ describe("bounded retention cleanup", () => {
   it("rejects invalid identity and timestamp before database access", async () => {
     const prepare = vi.fn();
     const db: RetentionDatabase = {
-      prepare: () => { prepare(); return { bind() { return this; }, all: async () => ({ results: [] }) }; },
+      prepare: () => { prepare(); return { bind() { return this; }, all: async <T>() => ({ results: [] as T[] }) }; },
       batch: vi.fn(),
     };
     await expect(purgeExpiredRetentionData(db, "", "2026-12-03T10:00:00.000Z")).rejects.toThrow("invalid");
@@ -80,9 +80,9 @@ describe("bounded retention cleanup", () => {
 
   it("fails closed when deletion succeeds but the audit write does not", async () => {
     const db: RetentionDatabase = {
-      prepare() { return { bind() { return this; }, all: async () => ({ results: [
+      prepare() { return { bind() { return this; }, all: async <T>() => ({ results: [
         { recordType: "notifications", retentionDays: 30 },
-      ] }) }; },
+      ] as T[] }) }; },
       batch: vi.fn(async () => [{ meta: { changes: 3 } }, { meta: { changes: 0 } }]),
     };
     await expect(purgeExpiredRetentionData(db, "org-1", "2026-12-03T10:00:00.000Z"))
