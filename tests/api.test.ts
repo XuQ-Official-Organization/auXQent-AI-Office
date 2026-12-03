@@ -866,4 +866,75 @@ describe("HTTP API boundary", () => {
     expect(statements[0]).toContain("organization_id = ?");
   });
 
+  it("validates a Central Agent plan against active agents without enabling execution", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
+          async all() {
+            if (sql.includes("FROM agents")) return { results: [{ id: "agent-analytics" }] };
+            return { results: [] };
+          },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans/validate", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({
+          goal: "Prepare the quarterly report",
+          tasks: [
+            { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" },
+            { id: "write", title: "Write report", description: "Summarize metrics.", dependsOn: ["collect"], priority: 4 },
+          ],
+        }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { valid: boolean; dispatchOrder: string[]; executionEnabled: boolean };
+    expect(body.valid).toBe(true);
+    expect(body.dispatchOrder).toEqual(["collect", "write"]);
+    expect(body.executionEnabled).toBe(false);
+    expect(statements.some(item => item.sql.includes("organization_id = ?") && item.values.includes("org-1"))).toBe(true);
+  });
+
+  it("rejects Central Agent plans containing unapproved action fields", async () => {
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans/validate", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({
+          goal: "Prepare the quarterly report",
+          tasks: [{ id: "task-1", title: "Run tool", description: "", dependsOn: [], priority: 3, toolPayload: { command: "execute" } }],
+        }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(422);
+    const body = await response.json() as { valid: boolean; executionEnabled: boolean };
+    expect(body.valid).toBe(false);
+    expect(body.executionEnabled).toBe(false);
+  });
+
 });
