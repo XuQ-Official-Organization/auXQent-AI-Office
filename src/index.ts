@@ -202,6 +202,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     });
   }
 
+  // Apply one CSRF boundary to every state-changing API route, including future routes.
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+    const expectedOrigin = env.APP_ORIGIN || url.origin;
+    if (request.headers.get("origin") !== expectedOrigin) {
+      return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+    }
+  }
+
   if (url.pathname === "/api/health" && request.method === "GET") {
     try {
       await env.DB.prepare("SELECT 1 AS ok").first();
