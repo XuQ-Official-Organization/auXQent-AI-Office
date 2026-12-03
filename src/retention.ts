@@ -33,6 +33,24 @@ export interface RetentionCleanupResult {
 const MAX_RETENTION_DAYS = 3650;
 const MAX_DELETE_BATCH = 500;
 
+export interface ValidRetentionPolicyInput {
+  recordType: RetentionRecordType;
+  retentionDays: number;
+}
+
+export function validateRetentionPolicyInput(value: unknown): ValidRetentionPolicyInput | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const input = value as Record<string, unknown>;
+  if (Object.keys(input).length !== 2 ||
+      !Object.prototype.hasOwnProperty.call(input, "recordType") ||
+      !Object.prototype.hasOwnProperty.call(input, "retentionDays")) return null;
+  if (input.recordType !== "notifications" && input.recordType !== "metric_snapshots") return null;
+  if (!Number.isSafeInteger(input.retentionDays) ||
+      (input.retentionDays as number) < 1 ||
+      (input.retentionDays as number) > MAX_RETENTION_DAYS) return null;
+  return { recordType: input.recordType, retentionDays: input.retentionDays as number };
+}
+
 /**
  * Purges only explicitly configured, low-risk ephemeral record types.
  * Audit evidence is written before deletion and gates the delete statement.
