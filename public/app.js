@@ -9,6 +9,7 @@ const sectionConfig = {
   automation: { title: "Automation", subtitle: "Controlled schedules and repeatable workflows.", endpoint: "/api/automations", label: "Automations" },
   analytics: { title: "Analytics", subtitle: "Operational performance, usage, and reliability.", endpoint: "/api/analytics/overview", label: "Metrics" },
   monitoring: { title: "Monitoring", subtitle: "Database reachability, failed tasks, expired leases, and incidents.", endpoint: "/api/monitoring", label: "Health checks" },
+  security: { title: "Security & Audit", subtitle: "Organization-scoped audit events and security evidence.", endpoint: "/api/audit", label: "Audit events" },
   administration: { title: "Administration", subtitle: "Organization access and member invitations.", endpoint: "/api/invitations", label: "Invitations" }
 };
 
@@ -66,12 +67,13 @@ function renderRecords(items, label) {
     row.className = "record-row";
     const main = document.createElement("div");
     const title = document.createElement("strong");
-    title.textContent = item.summary || item.name || item.title || item.email || item.metric || item.display_name || "Untitled record";
+    title.textContent = item.summary || item.name || item.title || item.email || item.metric || item.action || item.display_name || "Untitled record";
     const meta = document.createElement("small");
     meta.textContent = item.action_type
       ? `${item.action_type} · ${item.risk_level || "risk pending"}`
       : item.decision || item.lesson || item.description || item.purpose || item.category || item.createdAt || item.created_at || "";
     if (item.rationale) meta.textContent += ` · Rationale: ${item.rationale}`;
+    if (activeView === "security") meta.textContent = [item.outcome, item.actorType, item.actorId, item.createdAt].filter(Boolean).join(" · ");
     if (item.metric) meta.textContent = [item.status ? `Status: ${item.status}` : "", item.total !== undefined ? `Total: ${item.total}` : "", item.active !== undefined ? `Active: ${item.active}` : "", item.open !== undefined ? `Open: ${item.open}` : "", item.failed !== undefined ? `Failed: ${item.failed}` : "", item.pending !== undefined ? `Pending: ${item.pending}` : "", item.count !== null && item.count !== undefined ? `Count: ${item.count}` : ""].filter(Boolean).join(" · ");
     if (activeView === "administration" && item.role) meta.textContent = `Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
     main.append(title, meta);
