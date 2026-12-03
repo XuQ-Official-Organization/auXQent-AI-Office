@@ -274,6 +274,10 @@ async function openView(viewName) {
   $("new-lesson-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
   $("knowledge-search-form").hidden = viewName !== "knowledge";
   $("new-task-button").hidden = viewName !== "tasks";
+  for (const restrictedView of ["security", "providers", "mcp", "incidents"]) {
+    const nav = document.querySelector(`.nav-item[data-view="${restrictedView}"]`);
+    if (nav) nav.hidden = !["owner", "admin"].includes(currentMember?.role);
+  }
 
   if (viewName === "overview") {
     $("overview-view").classList.add("active");
