@@ -1371,6 +1371,66 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ conversation: { id: conversationId, title, projectId, roomId } }, 201, requestId);
     }
 
+    const conversationParticipantsMatch = url.pathname.match(/^\/api\/conversations\/([^/]+)\/participants$/);
+    if (conversationParticipantsMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "conversation.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const conversationId = conversationParticipantsMatch[1]!;
+      const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string }>();
+      if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const result = await env.DB.prepare(`SELECT cp.member_id AS memberId, m.email, m.display_name AS displayName,
+        cp.last_read_at AS lastReadAt, cp.muted, cp.joined_at AS joinedAt
+        FROM conversation_participants cp JOIN members m ON m.id = cp.member_id
+        WHERE cp.organization_id = ? AND cp.conversation_id = ? ORDER BY m.display_name COLLATE NOCASE`)
+        .bind(member.organizationId, conversationId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (conversationParticipantsMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send participant data as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try { const parsed: unknown = await request.json(); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
+      catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
+      const targetId = typeof input.memberId === "string" ? input.memberId : "";
+      if (!targetId) return error("INVALID_PARTICIPANT", "Provide an organization member ID.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const conversationId = conversationParticipantsMatch[1]!;
+      const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string }>();
+      if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const target = await env.DB.prepare(`SELECT m.id FROM members m JOIN organization_members om ON om.member_id = m.id
+        WHERE m.id = ? AND m.status = 'active' AND om.organization_id = ? AND om.status = 'active'`)
+        .bind(targetId, member.organizationId).first<{ id: string }>();
+      if (!target) return error("MEMBER_NOT_FOUND", "The participant is not active in this organization.", 404, requestId);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO conversation_participants (organization_id, conversation_id, member_id) VALUES (?, ?, ?) ON CONFLICT(conversation_id,member_id) DO NOTHING").bind(member.organizationId, conversationId, targetId),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'conversation.participant.add', 'conversation', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, conversationId, requestId, JSON.stringify({ memberId: targetId })),
+        env.DB.prepare(`INSERT INTO notifications (id, organization_id, member_id, category, title, body, resource_type, resource_id)
+          VALUES (?, ?, ?, 'messenger', 'Added to a conversation', 'You were added to an internal conversation.', 'conversation', ?)`).bind(crypto.randomUUID(), member.organizationId, targetId, conversationId),
+      ]);
+      return json({ participant: { conversationId, memberId: targetId } }, 201, requestId);
+    }
+
+    const removeParticipantMatch = url.pathname.match(/^\/api\/conversations\/([^/]+)\/participants\/([^/]+)$/);
+    if (removeParticipantMatch && request.method === "DELETE") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "member.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const conversationId = removeParticipantMatch[1]!;
+      const targetId = removeParticipantMatch[2]!;
+      const result = await env.DB.prepare("DELETE FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?")
+        .bind(member.organizationId, conversationId, targetId).run();
+      if (result.meta.changes !== 1) return error("PARTICIPANT_NOT_FOUND", "The conversation participant was not found.", 404, requestId);
+      await env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+        VALUES (?, ?, 'member', ?, 'conversation.participant.remove', 'conversation', ?, 'allowed', ?, ?)`)
+        .bind(crypto.randomUUID(), member.organizationId, member.id, conversationId, requestId, JSON.stringify({ memberId: targetId })).run();
+      return json({ removed: true, conversationId, memberId: targetId }, 200, requestId);
+    }
+
     const conversationMessagesMatch = url.pathname.match(/^\/api\/conversations\/([^/]+)\/messages$/);
     if (conversationMessagesMatch && request.method === "GET") {
       const conversationId = conversationMessagesMatch[1];
