@@ -126,6 +126,35 @@ describe("HTTP API boundary", () => {
     }
   });
 
+  it("applies project-membership visibility filters to project-linked list endpoints", async () => {
+    for (const endpoint of ["/api/projects", "/api/tasks", "/api/knowledge", "/api/decisions", "/api/lessons"]) {
+      let captured: { sql: string; values: unknown[] } | undefined;
+      const database = {
+        prepare(sql: string) {
+          const query = {
+            bind(...values: unknown[]) { captured = { sql, values }; return query; },
+            async all() { return { results: [] }; },
+            async first() { return null; },
+            async run() { return { meta: { changes: 0 } }; },
+          };
+          return query;
+        },
+        async batch() { return []; },
+      };
+      const response = await worker.fetch(
+        new Request(`https://nexus.example.test${endpoint}`),
+        { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+        context,
+      );
+      expect(response.status).toBe(200);
+      expect(captured).toBeDefined();
+      expect(captured!.sql).toContain("project_members");
+      expect(captured!.sql).toContain("organization_id = ?");
+      expect(captured!.values).toContain("org-1");
+      expect(captured!.values).toContain("member-1");
+    }
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
