@@ -211,7 +211,7 @@ export function validateCentralAgentPlan(
         task.dependsOn.some(dependency => typeof dependency !== "string")) {
       errors.push(`Task ${task.id} has an invalid dependency list`);
     }
-    if (!Number.isInteger(task.priority) || Number(task.priority) < 1 || Number(task.priority) > 5) {
+    if (typeof task.priority !== "number" || !Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) {
       errors.push(`Task ${task.id} has an invalid priority`);
     }
     const assignedAgentId = task.assignedAgentId === undefined || task.assignedAgentId === null
@@ -222,7 +222,7 @@ export function validateCentralAgentPlan(
     }
     if (typeof task.title === "string" && typeof task.description === "string" &&
         Array.isArray(task.dependsOn) && task.dependsOn.every(dependency => typeof dependency === "string") &&
-        Number.isInteger(task.priority) && typeof task.priority === "number" &&
+        typeof task.priority === "number" && Number.isInteger(task.priority) &&
         (assignedAgentId === null || (typeof assignedAgentId === "string" && agentIds.has(assignedAgentId)))) {
       tasks.push({
         id: task.id,
