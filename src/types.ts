@@ -6,6 +6,7 @@ export interface Env {
   OWNER_EMAIL: string;
   APP_ORIGIN?: string;
   TASK_MAINTENANCE_ENABLED?: string;
+  AUTOMATION_SCHEDULER_ENABLED?: string;
 }
 
 export interface AuthenticatedMember {
