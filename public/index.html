@@ -389,6 +389,13 @@
         <section class="modal-card">
           <div class="panel-heading"><div><p class="eyebrow">TASK ENGINE</p><h2 id="task-detail-title">Task details</h2></div><button type="button" class="icon-button" id="close-task-detail" aria-label="Close">×</button></div>
           <input type="hidden" id="task-detail-id">
+          <h3>Assignment</h3>
+          <form id="task-assign-form">
+            <label class="field-label" for="task-assignee">Assigned agent</label>
+            <select id="task-assignee"><option value="">Unassigned</option></select>
+            <div class="modal-actions"><button type="submit" class="button button-quiet" id="submit-task-assign">Save assignment</button></div>
+            <p id="task-assign-error" class="form-error" role="alert"></p>
+          </form>
           <h3>Artifacts</h3><div id="task-artifact-list" class="record-list">Loading artifacts…</div>
           <h3>Dependencies</h3><div id="task-dependency-list" class="record-list">Loading dependencies…</div>
           <form id="task-dependency-form">
