@@ -61,7 +61,7 @@ describe("typed task execution worker", () => {
     );
     expect(result).toEqual({ claimed: 1, completed: 1, failed: 0, leaseLost: 0 });
     expect(batches[0]?.[0]).toContain("task.artifact.create_text");
-    expect(batches[1]?.[0]).toContain("task.started");
+    expect(batches[1]?.[2]).toContain("task.started");
     expect(batches[2]?.[0]).toContain("task.succeeded");
   });
 
