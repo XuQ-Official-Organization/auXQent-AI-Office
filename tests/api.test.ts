@@ -48,6 +48,122 @@ describe("HTTP API boundary", () => {
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
+  it("lists retention policies only for the authenticated owner organization", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async all() { return { results: [{ recordType: "notifications", retentionDays: 30 }] }; },
+          async first() { return null; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/retention-policies"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(statements[0]?.sql).toContain("FROM retention_policies");
+    expect(statements[0]?.sql).toContain("organization_id = ?");
+    expect(statements[0]?.values).toContain("org-1");
+    const body = await response.json() as { items: Array<{ recordType: string; retentionDays: number }> };
+    expect(body.items[0]).toEqual({ recordType: "notifications", retentionDays: 30 });
+  });
+
+  it("allows the owner to upsert an allowlisted retention policy with an audit record", async () => {
+    const statements: string[] = [];
+    const batches: string[][] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first() { return sql.includes("INSERT INTO api_rate_limits") ? { requestCount: 1 } : null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        statements.push(sql);
+        return query;
+      },
+      async batch(queries: Array<{ sql?: string }>) {
+        batches.push(queries.map(query => query.sql || ""));
+        return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/retention-policies", {
+        method: "PUT",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ recordType: "notifications", retentionDays: 45 }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(batches[0]?.[0]).toContain("INSERT INTO retention_policies");
+    expect(batches[0]?.[1]).toContain("retention.policy.updated");
+    const body = await response.json() as { policy: { recordType: string; retentionDays: number } };
+    expect(body.policy).toEqual({ recordType: "notifications", retentionDays: 45 });
+  });
+
+  it("rejects unknown retention record types before writing policy data", async () => {
+    const batch = vi.fn();
+    const database = {
+      prepare(sql: string) {
+        return {
+          bind() { return this; },
+          async first() { return sql.includes("INSERT INTO api_rate_limits") ? { requestCount: 1 } : null; },
+        };
+      },
+      batch,
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/retention-policies", {
+        method: "PUT",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ recordType: "audit_events", retentionDays: 1 }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(400);
+    expect(batch).not.toHaveBeenCalled();
+  });
+
+  it("allows the owner to remove an existing retention policy with a conditional audit record", async () => {
+    const batches: string[][] = [];
+    const database = {
+      prepare(sql: string) {
+        return {
+          bind() { return this; },
+          async first() { return sql.includes("INSERT INTO api_rate_limits") ? { requestCount: 1 } : null; },
+        };
+      },
+      async batch(queries: Array<{ sql?: string }>) {
+        batches.push(queries.map(query => query.sql || ""));
+        return [
+          { results: [{ record_type: "notifications" }], meta: { changes: 1 } },
+          { meta: { changes: 1 } },
+        ];
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/retention-policies/notifications", {
+        method: "DELETE",
+        headers: { origin: "https://nexus.example.test" },
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(batches[0]?.[0]).toContain("DELETE FROM retention_policies");
+    expect(batches[0]?.[1]).toContain("retention.policy.removed");
+  });
+
   it("rejects cross-origin organization mutations before database access", async () => {
     const response = await worker.fetch(
       new Request("https://nexus.example.test/api/organization", {
