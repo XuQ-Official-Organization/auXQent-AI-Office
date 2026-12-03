@@ -756,6 +756,7 @@ describe("HTTP API boundary", () => {
         const query = {
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
           async first() {
+            if (sql.includes("api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("SELECT id FROM automation_runs")) return { id: "run-1" };
             return null;
           },
