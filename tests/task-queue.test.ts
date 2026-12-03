@@ -93,6 +93,45 @@ describe("atomic D1 task claiming", () => {
     expect(statements[4]).toContain("task.started");
   });
 
+  it("fails closed when a task transition cannot update every lifecycle record", async () => {
+    const startDb: TaskQueueDatabase = {
+      prepare: () => ({ bind() { return this; } }),
+      batch: vi.fn(async () => [
+        { results: [{ id: "task-1" }] },
+        { meta: { changes: 0 } },
+        { meta: { changes: 0 } },
+      ]),
+    };
+    await expect(startClaimedTask(
+      startDb, "org-1", "lease-token-1", "2026-12-03T10:00:01.000Z",
+    )).resolves.toBe(false);
+
+    const completeDb: TaskQueueDatabase = {
+      prepare: () => ({ bind() { return this; } }),
+      batch: vi.fn(async () => [
+        { meta: { changes: 1 } },
+        { meta: { changes: 0 } },
+        { results: [{ id: "task-1" }] },
+      ]),
+    };
+    await expect(completeClaimedTask(
+      completeDb, "org-1", "lease-token-1", "Completed", "2026-12-03T10:02:00.000Z",
+    )).resolves.toBe(false);
+
+    const failDb: TaskQueueDatabase = {
+      prepare: () => ({ bind() { return this; } }),
+      batch: vi.fn(async () => [
+        { meta: { changes: 1 } },
+        { meta: { changes: 0 } },
+        { results: [{ status: "retry_wait" }] },
+      ]),
+    };
+    await expect(failClaimedTask(
+      failDb, "org-1", "lease-token-1", "ACTION_FAILED", "Action failed",
+      "2026-12-03T10:00:00.000Z", 30,
+    )).resolves.toBeNull();
+  });
+
   it("completes the attempt and task only under the same unexpired lease", async () => {
     const statements: string[] = [];
     const db: TaskQueueDatabase = {
