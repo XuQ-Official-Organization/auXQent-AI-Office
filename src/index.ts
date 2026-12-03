@@ -130,6 +130,25 @@ async function listForOrganization(
   return result.results;
 }
 
+async function projectAccessAllowed(env: Env, organizationId: string, projectId: string, member: AuthenticatedMember): Promise<boolean> {
+  if (member.role === "owner" || member.role === "admin") return true;
+  const result = await env.DB.prepare(`SELECT CASE
+      WHEN p.owner_member_id = ? THEN 1
+      WHEN NOT EXISTS (
+        SELECT 1 FROM project_members pm
+        WHERE pm.organization_id = p.organization_id AND pm.project_id = p.id
+      ) THEN 1
+      WHEN EXISTS (
+        SELECT 1 FROM project_members pm
+        WHERE pm.organization_id = p.organization_id AND pm.project_id = p.id AND pm.member_id = ?
+      ) THEN 1
+      ELSE 0 END AS allowed
+    FROM projects p WHERE p.id = ? AND p.organization_id = ?`)
+    .bind(member.id, member.id, projectId, organizationId)
+    .first<{ allowed: number }>();
+  return result?.allowed === 1;
+}
+
 async function taskProjectAccessAllowed(env: Env, organizationId: string, taskId: string, memberId: string): Promise<boolean> {
   const result = await env.DB.prepare(`SELECT CASE
       WHEN t.project_id IS NULL THEN 1
