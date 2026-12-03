@@ -2414,6 +2414,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("TASK_ALREADY_TERMINAL", "A completed or terminal task cannot be cancelled.", 409, requestId);
       }
 
+      const cancellationEventId = crypto.randomUUID();
+      const cancellationAuditId = crypto.randomUUID();
       const results = await env.DB.batch([
         env.DB.prepare(
           `UPDATE tasks
@@ -2428,13 +2430,29 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
             (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status, reason, correlation_id)
            SELECT ?, ?, ?, 'member', ?, 'cancelled', ?, 'cancelled', 'Cancelled by an authorized workspace member.', ?
              WHERE changes() = 1`
-        ).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, task.status, requestId),
+        ).bind(cancellationEventId, member.organizationId, taskId, member.id, task.status, requestId),
+        env.DB.prepare(
+          `UPDATE task_attempts
+              SET status = 'abandoned', finished_at = ?,
+                  error_code = 'TASK_CANCELLED',
+                  error_message = 'Task was cancelled by an authorized workspace member.'
+            WHERE organization_id = ? AND task_id = ?
+              AND status IN ('leased','running')
+              AND attempt_number = (SELECT attempt_count FROM tasks
+                WHERE id = ? AND organization_id = ? AND status = 'cancelled')
+              AND EXISTS (SELECT 1 FROM task_events
+                WHERE id = ? AND organization_id = ? AND task_id = ? AND event_type = 'cancelled')`
+        ).bind(new Date().toISOString(), member.organizationId, taskId,
+          taskId, member.organizationId, cancellationEventId, member.organizationId, taskId),
         env.DB.prepare(
           `INSERT INTO audit_events
             (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
            SELECT ?, ?, 'member', ?, 'task.cancel', 'task', ?, 'allowed', ?, ?
-             WHERE changes() = 1`
-        ).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ fromStatus: task.status, toStatus: "cancelled" })),
+             WHERE EXISTS (SELECT 1 FROM task_events
+               WHERE id = ? AND organization_id = ? AND task_id = ? AND event_type = 'cancelled')`
+        ).bind(cancellationAuditId, member.organizationId, member.id, taskId, requestId,
+          JSON.stringify({ fromStatus: task.status, toStatus: "cancelled" }),
+          cancellationEventId, member.organizationId, taskId),
       ]);
       if (results[0]?.meta.changes !== 1) {
         return error("TASK_STATE_CONFLICT", "The task changed before cancellation could be saved.", 409, requestId);
