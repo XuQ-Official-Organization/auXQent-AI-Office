@@ -779,6 +779,79 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ revoked: true, invitationId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/incidents" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "audit.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const result = await env.DB.prepare(
+        `SELECT id, severity, status, title, details, source, acknowledged_by AS acknowledgedBy,
+                resolved_at AS resolvedAt, created_at AS createdAt
+           FROM incidents WHERE organization_id = ? ORDER BY
+             CASE severity WHEN 'critical' THEN 0 WHEN 'error' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END,
+             created_at DESC LIMIT 100`
+      ).bind(member.organizationId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/incidents" && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send incident data as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 8_192) return error("BODY_TOO_LARGE", "The incident request exceeds the 8 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const title = typeof input.title === "string" ? input.title.trim() : "";
+      const details = typeof input.details === "string" ? input.details.trim() : "";
+      const severity = typeof input.severity === "string" ? input.severity : "warning";
+      const source = typeof input.source === "string" ? input.source.trim() : "manual";
+      if (!title || title.length > 160 || details.length > 4_000 || source.length > 120 || !["info", "warning", "error", "critical"].includes(severity)) return error("INVALID_INCIDENT", "Provide a title, supported severity, source, and details within the documented limits.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const id = crypto.randomUUID();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO incidents (id, organization_id, severity, title, details, source) VALUES (?, ?, ?, ?, ?, ?)").bind(id, member.organizationId, severity, title, details, source),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'incident.create', 'incident', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ severity, source })),
+      ]);
+      return json({ incident: { id, severity, status: "open", title, details, source } }, 201, requestId);
+    }
+
+    const incidentMatch = url.pathname.match(/^\/api\/incidents\/([^/]+)$/);
+    if (incidentMatch && request.method === "PATCH") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send incident changes as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = await request.json();
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const status = typeof input.status === "string" ? input.status : "";
+      if (!["acknowledged", "resolved", "open"].includes(status)) return error("INVALID_INCIDENT_STATUS", "Choose open, acknowledged, or resolved.", 400, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const id = incidentMatch[1]!;
+      const result = await env.DB.prepare(
+        `UPDATE incidents SET status = ?, acknowledged_by = CASE WHEN ? = 'acknowledged' THEN ? ELSE acknowledged_by END,
+          resolved_at = CASE WHEN ? = 'resolved' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') WHEN ? = 'open' THEN NULL ELSE resolved_at END
+          WHERE id = ? AND organization_id = ?`
+      ).bind(status, status, member.id, status, status, id, member.organizationId).run();
+      if (result.meta.changes !== 1) return error("INCIDENT_NOT_FOUND", "The incident was not found.", 404, requestId);
+      await env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+        VALUES (?, ?, 'member', ?, 'incident.status.update', 'incident', ?, 'allowed', ?, ?)`)
+        .bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ status })).run();
+      return json({ updated: true, id, status }, 200, requestId);
+    }
+
     if (url.pathname === "/api/audit" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "audit.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
