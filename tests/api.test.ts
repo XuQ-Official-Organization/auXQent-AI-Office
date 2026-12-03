@@ -657,4 +657,35 @@ describe("HTTP API boundary", () => {
     expect(body.error.code).toBe("ORIGIN_REJECTED");
   });
 
+  it("returns 429 and Retry-After when the durable mutation limiter denies a request", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() { return null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/organization", {
+        method: "PATCH",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ name: "Blocked update", expectedRevision: 1 }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("RATE_LIMITED");
+    expect(statements).toHaveLength(1);
+    expect(statements[0]).toContain("api_rate_limits");
+  });
+
 });
