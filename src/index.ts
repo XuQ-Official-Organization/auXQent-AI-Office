@@ -1328,7 +1328,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ agent, revisions: revisions.results }, 200, requestId);
     }
 
-    const agentInstructionRevisionMatch = url.pathname.match(/^\\/api\\/agents\\/([^/]+)\\/instructions\\/([0-9]+)\$/);
+    const agentInstructionRevisionMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/instructions\/([0-9]+)$/);
     if (agentInstructionRevisionMatch && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
