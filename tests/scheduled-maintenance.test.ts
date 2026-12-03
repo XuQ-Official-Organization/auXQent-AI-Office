@@ -23,4 +23,28 @@ describe("scheduled task maintenance safety gate", () => {
     expect(prepare).not.toHaveBeenCalled();
     expect(waitUntil).not.toHaveBeenCalled();
   });
+  it("runs only the automation scheduler when its separate feature gate is enabled", async () => {
+    const queries: string[] = [];
+    let scheduledWork: Promise<unknown> | undefined;
+    const batch = vi.fn();
+    const db = {
+      prepare(sql: string) {
+        return {
+          bind() { return this; },
+          async all() { queries.push(sql); return { results: [] }; },
+        };
+      },
+      batch,
+    };
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const env = { AUTOMATION_SCHEDULER_ENABLED: "true", DB: db } as unknown as Env;
+    await worker.scheduled?.({} as ScheduledController, env, {
+      waitUntil(promise: Promise<unknown>) { scheduledWork = promise; },
+    } as unknown as ExecutionContext);
+    await scheduledWork;
+    expect(queries.some(sql => sql.includes("FROM automations") && sql.includes("status = 'active'"))).toBe(true);
+    expect(batch).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
 });
