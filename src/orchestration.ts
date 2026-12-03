@@ -139,3 +139,111 @@ export function validateAutomationTrigger(
   }
   return { valid: false, normalizedConfig: {}, error: "Unsupported automation trigger type." };
 }
+
+
+export interface CentralPlanTask {
+  id: string;
+  title: string;
+  description: string;
+  dependsOn: string[];
+  priority: number;
+  assignedAgentId: string | null;
+}
+
+export interface CentralPlanValidation {
+  valid: boolean;
+  errors: string[];
+  goal: string | null;
+  tasks: CentralPlanTask[];
+  dispatchOrder: string[];
+}
+
+/**
+ * Validate an untrusted Central Agent plan before it can be persisted or
+ * considered for approval. Unknown fields are rejected to prevent hidden
+ * action payloads from bypassing the task schema.
+ */
+export function validateCentralAgentPlan(
+  input: unknown,
+  availableAgentIds: readonly string[],
+): CentralPlanValidation {
+  const invalid = (errors: string[]): CentralPlanValidation => ({
+    valid: false, errors, goal: null, tasks: [], dispatchOrder: [],
+  });
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return invalid(["Plan must be an object"]);
+  }
+  const plan = input as Record<string, unknown>;
+  if (Object.keys(plan).some(key => key !== "goal" && key !== "tasks")) {
+    return invalid(["Plan contains unsupported fields"]);
+  }
+  if (typeof plan.goal !== "string" || plan.goal.trim().length < 5 || plan.goal.trim().length > 1_000) {
+    return invalid(["Plan goal must contain 5 to 1000 characters"]);
+  }
+  if (!Array.isArray(plan.tasks) || plan.tasks.length < 1 || plan.tasks.length > 100) {
+    return invalid(["Plan must contain between 1 and 100 tasks"]);
+  }
+  const agentIds = new Set(availableAgentIds);
+  const tasks: CentralPlanTask[] = [];
+  const errors: string[] = [];
+  for (const [index, candidate] of plan.tasks.entries()) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+      errors.push(`Task at index ${index} must be an object`);
+      continue;
+    }
+    const task = candidate as Record<string, unknown>;
+    const allowed = ["id", "title", "description", "dependsOn", "priority", "assignedAgentId"];
+    if (Object.keys(task).some(key => !allowed.includes(key))) {
+      errors.push(`Task at index ${index} contains unsupported fields`);
+      continue;
+    }
+    if (typeof task.id !== "string" || !task.id.trim() || task.id.length > 128) {
+      errors.push(`Task at index ${index} has an invalid ID`);
+      continue;
+    }
+    if (typeof task.title !== "string" || !task.title.trim() || task.title.trim().length > 160) {
+      errors.push(`Task ${task.id} must have a title of 1 to 160 characters`);
+    }
+    if (typeof task.description !== "string" || task.description.length > 4_000) {
+      errors.push(`Task ${task.id} must have a description of at most 4000 characters`);
+    }
+    if (!Array.isArray(task.dependsOn) || task.dependsOn.length > 100 ||
+        task.dependsOn.some(dependency => typeof dependency !== "string")) {
+      errors.push(`Task ${task.id} has an invalid dependency list`);
+    }
+    if (!Number.isInteger(task.priority) || Number(task.priority) < 1 || Number(task.priority) > 5) {
+      errors.push(`Task ${task.id} has an invalid priority`);
+    }
+    const assignedAgentId = task.assignedAgentId === undefined || task.assignedAgentId === null
+      ? null : task.assignedAgentId;
+    if (assignedAgentId !== null &&
+        (typeof assignedAgentId !== "string" || !agentIds.has(assignedAgentId))) {
+      errors.push(`Task ${task.id} references an unavailable agent`);
+    }
+    if (typeof task.title === "string" && typeof task.description === "string" &&
+        Array.isArray(task.dependsOn) && task.dependsOn.every(dependency => typeof dependency === "string") &&
+        Number.isInteger(task.priority) && typeof task.priority === "number" &&
+        (assignedAgentId === null || (typeof assignedAgentId === "string" && agentIds.has(assignedAgentId)))) {
+      tasks.push({
+        id: task.id,
+        title: task.title.trim(),
+        description: task.description,
+        dependsOn: [...task.dependsOn] as string[],
+        priority: task.priority,
+        assignedAgentId: assignedAgentId as string | null,
+      });
+    }
+  }
+  if (errors.length) return invalid(errors);
+  const graph = validateTaskPlan(tasks.map(task => ({
+    id: task.id, dependsOn: task.dependsOn, priority: task.priority,
+  })));
+  if (!graph.valid) return invalid(graph.errors);
+  return {
+    valid: true,
+    errors: [],
+    goal: plan.goal.trim(),
+    tasks,
+    dispatchOrder: graph.dispatchOrder,
+  };
+}
