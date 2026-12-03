@@ -1378,6 +1378,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const conversationId = conversationParticipantsMatch[1]!;
       const conversation = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND organization_id = ?").bind(conversationId, member.organizationId).first<{ id: string }>();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?").bind(member.organizationId, conversationId).first<{ count: number }>();
+      const isParticipant = await env.DB.prepare("SELECT 1 AS ok FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?").bind(member.organizationId, conversationId, member.id).first();
+      if ((participantCount?.count ?? 0) > 0 && !isParticipant && !["owner", "admin"].includes(member.role)) return error("CONVERSATION_ACCESS_DENIED", "You are not a participant in this conversation.", 403, requestId);
       const result = await env.DB.prepare(`SELECT cp.member_id AS memberId, m.email, m.display_name AS displayName,
         cp.last_read_at AS lastReadAt, cp.muted, cp.joined_at AS joinedAt
         FROM conversation_participants cp JOIN members m ON m.id = cp.member_id
