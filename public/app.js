@@ -451,6 +451,7 @@ function renderOfficeTeam(agents) {
   if (!grid) return;
   grid.replaceChildren();
   const team = Array.isArray(agents) ? agents : [];
+  window.dispatchEvent(new CustomEvent("xuq:office-agents", { detail: { agents: team } }));
   if (!team.length) {
     const empty = document.createElement("div");
     empty.className = "office-empty";
