@@ -152,6 +152,11 @@ function renderRecords(items, label) {
       row.append(addTool);
     }
     if (activeView === "workforce" && item.id && ["owner", "admin"].includes(currentMember?.role)) {
+      const capabilities = document.createElement("button");
+      capabilities.type = "button"; capabilities.className = "record-action";
+      capabilities.dataset.agentCapabilities = item.id; capabilities.textContent = "Capabilities"; row.append(capabilities);
+    }
+
       const instructions = document.createElement("button");
       instructions.type = "button";
       instructions.className = "record-action";
@@ -623,6 +628,34 @@ $("incident-form").addEventListener("submit", async (event) => {
   } finally {
     submit.disabled = false;
   }
+});
+async function loadAgentCapabilities() {
+  const agentId = $("agent-capabilities-id").value;
+  const data = await api(`/api/agents/${encodeURIComponent(agentId)}/capabilities`);
+  const list = $("agent-capabilities-list"); list.replaceChildren();
+  if (!data.items?.length) { list.textContent = "No capabilities granted."; return; }
+  for (const item of data.items) {
+    const row = document.createElement("article"); row.className = "record-row";
+    const title = document.createElement("strong"); title.textContent = item.capability; row.append(title);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "record-action reject";
+    remove.dataset.capabilityRemove = item.id; remove.textContent = "Revoke"; row.append(remove);
+    list.append(row);
+  }
+}
+$("close-agent-capabilities").addEventListener("click", () => $("agent-capabilities-dialog").close());
+$("agent-capabilities-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const submit = $("add-agent-capability"); submit.disabled = true; $("agent-capabilities-error").textContent = "";
+  try {
+    const agentId = $("agent-capabilities-id").value;
+    const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/capabilities`, {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ capability: $("agent-capability-key").value })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Capability could not be granted.");
+    await loadAgentCapabilities();
+  } catch (error) { $("agent-capabilities-error").textContent = error.message; }
+  finally { submit.disabled = false; }
 });
 $("close-agent-instructions").addEventListener("click", () => $("agent-instructions-dialog").close());
 $("agent-instructions-form").addEventListener("submit", async (event) => {
@@ -1135,6 +1168,27 @@ $("data-list").addEventListener("click", async (event) => {
       setNotice("Incident update failed", error.message, "error");
       incidentAction.disabled = false;
     }
+    return;
+  }
+  const capabilityRemove = event.target.closest("button[data-capability-remove]");
+  if (capabilityRemove) {
+    const agentId = $("agent-capabilities-id").value;
+    const capabilityId = capabilityRemove.dataset.capabilityRemove;
+    capabilityRemove.disabled = true;
+    try {
+      const response = await fetch(`/api/agents/${encodeURIComponent(agentId)}/capabilities/${encodeURIComponent(capabilityId)}`, { method: "DELETE", credentials: "same-origin", headers: { "accept": "application/json" } });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Capability could not be revoked.");
+      await loadAgentCapabilities();
+    } catch (error) { $("agent-capabilities-error").textContent = error.message; capabilityRemove.disabled = false; }
+    return;
+  }
+  const agentCapabilitiesButton = event.target.closest("button[data-agent-capabilities]");
+  if (agentCapabilitiesButton) {
+    $("agent-capabilities-id").value = agentCapabilitiesButton.dataset.agentCapabilities || "";
+    $("agent-capabilities-error").textContent = "";
+    $("agent-capabilities-dialog").showModal();
+    await loadAgentCapabilities();
     return;
   }
   const agentInstructionsButton = event.target.closest("button[data-agent-instructions]");
