@@ -64,7 +64,7 @@ describe("automation run lease lifecycle", () => {
     const statements: string[] = [];
     const db: AutomationRunDatabase = {
       prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
-      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { results: [{ id: "run-1" }] }]),
+      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { results: [{ id: "run-1" }], meta: { changes: 1 } }]),
     };
     await expect(completeAutomationRun(db, "org-1", "lease-1", "Finished", "2026-12-03T10:00:10.000Z")).resolves.toBe(true);
     expect(statements[0]).toContain("status = 'succeeded'");
@@ -156,7 +156,7 @@ describe("automation run lease lifecycle", () => {
     const statements: string[] = [];
     const db: AutomationRunDatabase = {
       prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
-      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { results: [{ status: "pending" }] }]),
+      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { results: [{ status: "pending" }], meta: { changes: 1 } }]),
     };
     await expect(failAutomationRun(
       db, "org-1", "lease-1", "ACTION_TIMEOUT", "Action timed out",
