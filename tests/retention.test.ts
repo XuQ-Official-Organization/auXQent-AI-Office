@@ -2,6 +2,19 @@ import { describe, expect, it, vi } from "vitest";
 import { purgeExpiredRetentionData, type RetentionDatabase } from "../src/retention";
 
 describe("bounded retention cleanup", () => {
+
+  it("validates only exact allowlisted retention policy input", async () => {
+    const { validateRetentionPolicyInput } = await import("../src/retention");
+    expect(validateRetentionPolicyInput({ recordType: "notifications", retentionDays: 30 }))
+      .toEqual({ recordType: "notifications", retentionDays: 30 });
+    expect(validateRetentionPolicyInput({ recordType: "metric_snapshots", retentionDays: 3650 }))
+      .toEqual({ recordType: "metric_snapshots", retentionDays: 3650 });
+    expect(validateRetentionPolicyInput({ recordType: "audit_events", retentionDays: 1 })).toBeNull();
+    expect(validateRetentionPolicyInput({ recordType: "notifications", retentionDays: 0 })).toBeNull();
+    expect(validateRetentionPolicyInput({ recordType: "notifications", retentionDays: 3651 })).toBeNull();
+    expect(validateRetentionPolicyInput({ recordType: "notifications", retentionDays: 30, extra: true })).toBeNull();
+  });
+
   it("purges only allowlisted ephemeral records and audits before deletion", async () => {
     const statements: string[] = [];
     let queryIndex = 0;
