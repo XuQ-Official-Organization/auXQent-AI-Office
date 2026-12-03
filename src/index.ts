@@ -1,7 +1,7 @@
 import { requireMember, verifyAccessIdentity, AuthError } from "./auth";
 import type { Env, ApiErrorBody, AuthenticatedMember } from "./types";
 import { evaluatePolicy, approvalGatedActions } from "./policy";
-import { validateAutomationTrigger } from "./orchestration";
+import { validateAutomationTrigger, validateCentralAgentPlan } from "./orchestration";
 import { consumeMemberWriteLimit } from "./rate-limit";
 import { recoverExpiredTaskLeases, promoteDueRetries, type TaskQueueDatabase } from "./task-queue";
 
@@ -473,6 +473,38 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
 
   try {
+    if (url.pathname === "/api/central-agent/plans/validate" && request.method === "POST") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.create" });
+      if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send the Central Agent plan as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) {
+        return error("BODY_TOO_LARGE", "The plan request exceeds the 16 KB limit.", 413, requestId);
+      }
+      let input: unknown;
+      try {
+        input = JSON.parse(rawBody);
+      } catch {
+        return error("INVALID_BODY", "The plan request must contain valid JSON.", 400, requestId);
+      }
+      const agents = await env.DB.prepare(
+        "SELECT id FROM agents WHERE organization_id = ? AND status = 'active'"
+      ).bind(member.organizationId).all<{ id: string }>();
+      const validation = validateCentralAgentPlan(input, (agents.results || []).map(agent => agent.id));
+      if (!validation.valid) {
+        return json({ valid: false, errors: validation.errors, executionEnabled: false }, 422, requestId);
+      }
+      return json({
+        valid: true,
+        goal: validation.goal,
+        tasks: validation.tasks,
+        dispatchOrder: validation.dispatchOrder,
+        executionEnabled: false,
+      }, 200, requestId);
+    }
+
     if (url.pathname === "/api/me" && request.method === "GET") {
       return json({ member }, 200, requestId);
     }
