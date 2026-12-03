@@ -156,6 +156,8 @@ describe("HTTP API boundary", () => {
   });
 
   it("denies direct task artifact access when the member is not in the project", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
     const statements: string[] = [];
     const database = {
       prepare(sql: string) {
