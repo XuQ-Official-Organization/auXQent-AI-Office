@@ -20,6 +20,7 @@
       <nav class="nav-list">
         <button class="nav-item active" data-view="overview"><span>◫</span> Overview</button>
         <button class="nav-item" data-view="workforce"><span>♙</span> AI Workforce</button>
+        <button class="nav-item" data-view="central-agent"><span>◎</span> Central Agent</button>
         <button class="nav-item" data-view="offices"><span>▣</span> AI Offices</button>
         <button class="nav-item" data-view="projects"><span>▦</span> Projects</button>
         <button class="nav-item" data-view="tasks"><span>☷</span> Task Engine</button>
@@ -105,6 +106,43 @@
               <li><span class="check-icon">✓</span><span><strong>MCP execution</strong><small>Disabled by default</small></span></li>
               <li><span class="check-icon">✓</span><span><strong>Tenant boundaries</strong><small>Server-side membership checks</small></span></li>
             </ul>
+          </article>
+        </div>
+      </section>
+
+      <section id="central-agent-view" class="view">
+        <div class="content-grid">
+          <article class="panel panel-large">
+            <div class="panel-heading">
+              <div><p class="eyebrow">CENTRAL COORDINATION</p><h2>Prepare a work plan</h2></div>
+              <span class="subtle-label">Draft only · No execution</span>
+            </div>
+            <form id="central-plan-form" class="stack-form">
+              <label class="field-label" for="central-plan-goal">Plan goal</label>
+              <textarea id="central-plan-goal" maxlength="1000" rows="2" required placeholder="What outcome should the office coordinate?"></textarea>
+              <div class="divider"></div>
+              <h3>Add a task</h3>
+              <label class="field-label" for="central-task-title">Task title</label>
+              <input id="central-task-title" maxlength="160" required placeholder="Describe one deliverable">
+              <label class="field-label" for="central-task-description">Task description</label>
+              <textarea id="central-task-description" maxlength="4000" rows="3" placeholder="Context and expected outcome"></textarea>
+              <div class="form-row">
+                <div><label class="field-label" for="central-task-priority">Priority</label>
+                  <select id="central-task-priority"><option value="3">Normal</option><option value="1">Critical</option><option value="2">High</option><option value="4">Low</option><option value="5">Lowest</option></select>
+                </div>
+                <div><label class="field-label" for="central-task-agent">Assign to active agent</label><select id="central-task-agent"><option value="">Unassigned</option></select></div>
+              </div>
+              <label class="field-label" for="central-task-dependencies">Depends on task IDs <span>Optional, comma-separated</span></label>
+              <input id="central-task-dependencies" maxlength="1000" placeholder="Paste IDs from tasks already added">
+              <div class="modal-actions"><button type="button" class="button button-quiet" id="central-add-task">＋ Add task to plan</button></div>
+              <div id="central-plan-task-list" class="record-list" aria-live="polite"><div class="empty-state"><strong>No tasks added yet</strong><p>Add one or more tasks to build a draft plan.</p></div></div>
+              <div class="modal-actions"><button type="submit" class="button button-primary" id="central-save-plan">Validate and save draft</button></div>
+              <p id="central-plan-error" class="form-error" role="alert"></p>
+            </form>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">PLAN REGISTER</p><h2>Saved plans</h2></div><button class="button button-quiet" type="button" id="central-refresh-plans">Refresh</button></div>
+            <div id="central-plan-records" class="record-list"><div class="empty-state"><strong>Loading plans…</strong></div></div>
           </article>
         </div>
       </section>
