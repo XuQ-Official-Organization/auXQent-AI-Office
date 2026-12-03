@@ -779,6 +779,47 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ revoked: true, invitationId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/analytics/overview" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "analytics.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const [projects, agents, tasks, approvals, automations, knowledge, messages] = await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active FROM projects WHERE organization_id = ?").bind(member.organizationId).first<{ total: number; active: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active FROM agents WHERE organization_id = ?").bind(member.organizationId).first<{ total: number; active: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status IN ('draft','pending_approval','queued','leased','running','waiting_input','waiting_approval','retry_wait') THEN 1 ELSE 0 END) AS open, SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed FROM tasks WHERE organization_id = ?").bind(member.organizationId).first<{ total: number; open: number; failed: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending FROM approval_requests WHERE organization_id = ?").bind(member.organizationId).first<{ total: number; pending: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active FROM automations WHERE organization_id = ?").bind(member.organizationId).first<{ total: number; active: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM knowledge_documents WHERE organization_id = ? AND (visibility = 'organization' OR (visibility = 'private' AND created_by = ?))").bind(member.organizationId, member.id).first<{ total: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS total FROM messages WHERE organization_id = ?").bind(member.organizationId).first<{ total: number }>(),
+      ]);
+      const items = [
+        { metric: "Projects", total: projects?.total ?? 0, active: projects?.active ?? 0 },
+        { metric: "AI agents", total: agents?.total ?? 0, active: agents?.active ?? 0 },
+        { metric: "Tasks", total: tasks?.total ?? 0, open: tasks?.open ?? 0, failed: tasks?.failed ?? 0 },
+        { metric: "Approvals", total: approvals?.total ?? 0, pending: approvals?.pending ?? 0 },
+        { metric: "Automations", total: automations?.total ?? 0, active: automations?.active ?? 0 },
+        { metric: "Visible knowledge documents", total: knowledge?.total ?? 0 },
+        { metric: "Internal messages", total: messages?.total ?? 0 },
+      ];
+      return json({ items, generatedAt: new Date().toISOString() }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/monitoring" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "analytics.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const [database, staleLeases, failedTasks, openIncidents] = await Promise.all([
+        env.DB.prepare("SELECT 1 AS ok").first<{ ok: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS count FROM tasks WHERE organization_id = ? AND status IN ('leased','running') AND lease_expires_at IS NOT NULL AND lease_expires_at < strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(member.organizationId).first<{ count: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS count FROM tasks WHERE organization_id = ? AND status = 'failed'").bind(member.organizationId).first<{ count: number }>(),
+        env.DB.prepare("SELECT COUNT(*) AS count FROM incidents WHERE organization_id = ? AND status <> 'resolved'").bind(member.organizationId).first<{ count: number }>(),
+      ]);
+      return json({ status: "reachable", checks: [
+        { key: "database", status: database?.ok === 1 ? "healthy" : "error" },
+        { key: "expired_task_leases", status: (staleLeases?.count ?? 0) === 0 ? "healthy" : "warning", count: staleLeases?.count ?? 0 },
+        { key: "failed_tasks", status: (failedTasks?.count ?? 0) === 0 ? "healthy" : "warning", count: failedTasks?.count ?? 0 },
+        { key: "open_incidents", status: (openIncidents?.count ?? 0) === 0 ? "healthy" : "warning", count: openIncidents?.count ?? 0 },
+      ], generatedAt: new Date().toISOString() }, 200, requestId);
+    }
+
     if (url.pathname === "/api/notifications" && request.method === "GET") {
       const result = await env.DB.prepare(
         `SELECT id, category, title, body, resource_type AS resourceType, resource_id AS resourceId,
