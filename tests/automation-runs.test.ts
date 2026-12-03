@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  claimNextAutomationRun, completeAutomationRun, failAutomationRun,
+  cancelPendingAutomationRun, claimNextAutomationRun, completeAutomationRun, failAutomationRun,
   heartbeatAutomationRun, recoverExpiredAutomationRuns, type AutomationRunDatabase,
 } from "../src/automation-runs";
 
@@ -69,6 +69,31 @@ describe("automation run lease lifecycle", () => {
     expect(statements[0]).toContain("status = 'succeeded'");
     expect(statements[1]).toContain("lease_token = NULL");
     expect(statements[1]).toContain("lease_expires_at > ?");
+  });
+
+  it("cancels only pending runs and writes an audit event", async () => {
+    const statements: string[] = [];
+    const db: AutomationRunDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: vi.fn(async () => [
+        { results: [{ id: "run-1" }] },
+        { meta: { changes: 1 } },
+      ]),
+    };
+    await expect(cancelPendingAutomationRun(
+      db, "org-1", "run-1", "owner-1", "2026-12-03T10:00:00.000Z",
+    )).resolves.toBe(true);
+    expect(statements[0]).toContain("status = 'pending'");
+    expect(statements[0]).toContain("status = 'cancelled'");
+    expect(statements[1]).toContain("automation.run.cancelled");
+    expect(statements[1]).toContain("changes() = 1");
+  });
+
+  it("rejects invalid cancellation input before touching D1", async () => {
+    const batch = vi.fn();
+    const db: AutomationRunDatabase = { prepare: () => ({ bind() { return this; } }), batch };
+    await expect(cancelPendingAutomationRun(db, "org-1", "run-1", "")).rejects.toThrow("cancellation input");
+    expect(batch).not.toHaveBeenCalled();
   });
 
   it("abandons expired attempts and recovers runs with bounded retry", async () => {
