@@ -163,6 +163,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Task artifact create/list with SHA-256 content hash, provenance metadata, task event history, draft-only assignment, and dependency create/remove APIs with cycle checks.
 - [x] Conversation participant management, membership-aware message access, and notification creation/read APIs. Participant-management authorization regression tests and project-scope checks passed CI run #504 for commit `4a4ab21d`.
 - [x] Centralized CSRF Origin gate for all state-changing API methods (POST/PUT/PATCH/DELETE), with a regression test covering an otherwise-unimplemented route; CI run #512 passed for `1c1f970b`.
+- [x] Durable per-organization/member fixed-window rate limiter for authenticated mutation routes (30 writes/minute), fail-closed database behavior, `Retry-After` response, migration schema validation, helper tests, and API-boundary denial test; CI runs #528/#529 passed for `21384524`. Migration 0003 has not been applied to any live D1 database.
 - [x] Analytics, database/task monitoring, incident lifecycle, audit explorer, and AI Offices directory APIs with initial views.
 - [x] Owner-only provider/model and MCP server/tool registration surfaces; provider/model records are disabled and free-tier unverified; MCP servers/tools remain disabled and are never executed.
 - [x] Manual UI integrity check on the current branch: 262 unique HTML IDs, 229 unique JavaScript ID references, zero missing references.
