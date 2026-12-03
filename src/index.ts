@@ -284,6 +284,67 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     });
   }
 
+  if (url.pathname === "/api/invitations/accept" && request.method === "POST") {
+    const expectedOrigin = env.APP_ORIGIN || url.origin;
+    if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+    if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send invitation acceptance as application/json.", 415, requestId);
+    let input: Record<string, unknown>;
+    try {
+      const parsed: unknown = await request.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+      input = parsed as Record<string, unknown>;
+    } catch {
+      return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+    }
+    const token = typeof input.token === "string" ? input.token.trim() : "";
+    if (!/^[a-f0-9]{64}$/.test(token)) return error("INVALID_INVITATION_TOKEN", "The invitation token is invalid.", 400, requestId);
+    let identity: Awaited<ReturnType<typeof verifyAccessIdentity>>;
+    try {
+      identity = await verifyAccessIdentity(request, env);
+    } catch (cause) {
+      if (cause instanceof AuthError) {
+        const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401 : 503;
+        return error(cause.code, cause.message, status, requestId);
+      }
+      return error("AUTH_ERROR", "The sign-in identity could not be verified.", 503, requestId);
+    }
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+    const tokenHash = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+    const invitation = await env.DB.prepare(
+      `SELECT id, organization_id AS organizationId, email, role, expires_at AS expiresAt
+         FROM organization_invitations
+        WHERE token_hash = ? AND status = 'pending' AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`
+    ).bind(tokenHash).first<{ id: string; organizationId: string; email: string; role: string; expiresAt: string }>();
+    if (!invitation) return error("INVITATION_INVALID_OR_EXPIRED", "The invitation is invalid, expired, or already used.", 404, requestId);
+    if (identity.email.trim().toLowerCase() !== invitation.email.toLowerCase()) return error("INVITATION_EMAIL_MISMATCH", "Sign in with the email address to which this invitation was issued.", 403, requestId);
+    const existing = await env.DB.prepare("SELECT id, status FROM members WHERE email = ? COLLATE NOCASE").bind(invitation.email).first<{ id: string; status: string }>();
+    if (existing?.status === "suspended") return error("MEMBER_SUSPENDED", "This account is suspended and cannot accept an invitation.", 403, requestId);
+    if (!existing) {
+      await env.DB.prepare("INSERT INTO members (id, email, display_name, status) VALUES (?, ?, ?, 'active') ON CONFLICT(email) DO NOTHING")
+        .bind(crypto.randomUUID(), invitation.email, identity.displayName || invitation.email.split("@")[0]).run();
+    }
+    const account = await env.DB.prepare("SELECT id FROM members WHERE email = ? COLLATE NOCASE").bind(invitation.email).first<{ id: string }>();
+    if (!account) return error("MEMBER_CREATE_FAILED", "The member account could not be initialized.", 500, requestId);
+    const acceptedAt = new Date().toISOString();
+    const result = await env.DB.batch([
+      env.DB.prepare(`UPDATE organization_invitations SET status = 'accepted', accepted_at = ?
+        WHERE id = ? AND token_hash = ? AND status = 'pending' AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+        .bind(acceptedAt, invitation.id, tokenHash),
+      env.DB.prepare(`INSERT INTO organization_members (organization_id, member_id, role, status)
+        SELECT ?, ?, ?, 'active' WHERE EXISTS (
+          SELECT 1 FROM organization_invitations WHERE id = ? AND token_hash = ? AND status = 'accepted'
+        )
+        ON CONFLICT(organization_id,member_id) DO UPDATE SET role = excluded.role, status = 'active'`)
+        .bind(invitation.organizationId, account.id, invitation.role, invitation.id, tokenHash),
+      env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+        SELECT ?, ?, 'member', ?, 'organization.invitation.accept', 'invitation', ?, 'allowed', ?, '{}'
+        WHERE EXISTS (SELECT 1 FROM organization_invitations WHERE id = ? AND token_hash = ? AND status = 'accepted')`)
+        .bind(crypto.randomUUID(), invitation.organizationId, account.id, invitation.id, requestId, invitation.id, tokenHash),
+    ]);
+    if (result[0]?.meta.changes !== 1) return error("INVITATION_ALREADY_USED", "The invitation has already been accepted or revoked.", 409, requestId);
+    return json({ accepted: true, organizationId: invitation.organizationId, role: invitation.role }, 200, requestId);
+  }
+
   let member: AuthenticatedMember;
   try {
     member = await requireMember(request, env);
