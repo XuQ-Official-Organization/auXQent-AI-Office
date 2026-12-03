@@ -1151,6 +1151,59 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ read: true, id }, 200, requestId);
     }
 
+    const agentCapabilitiesMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/capabilities$/);
+    if (agentCapabilitiesMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const agentId = agentCapabilitiesMatch[1]!;
+      const agent = await env.DB.prepare("SELECT id FROM agents WHERE id = ? AND organization_id = ?").bind(agentId, member.organizationId).first<{ id: string }>();
+      if (!agent) return error("AGENT_NOT_FOUND", "The agent was not found in this organization.", 404, requestId);
+      const result = await env.DB.prepare("SELECT id, capability, granted_by AS grantedBy, created_at AS createdAt FROM agent_capabilities WHERE organization_id = ? AND agent_id = ? ORDER BY capability")
+        .bind(member.organizationId, agentId).all();
+      return json({ items: result.results }, 200, requestId);
+    }
+
+    if (agentCapabilitiesMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send capability data as application/json.", 415, requestId);
+      let input: Record<string, unknown>;
+      try { const parsed: unknown = await request.json(); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
+      catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
+      const capability = typeof input.capability === "string" ? input.capability.trim() : "";
+      const safeCapabilities = new Set(["task.read", "task.create", "task.coordinate", "project.read", "knowledge.read", "knowledge.create", "knowledge.update", "approval.request", "code.review", "policy.review", "audit.read", "test.review", "quality.verify"]);
+      if (!safeCapabilities.has(capability)) return error("CAPABILITY_NOT_ALLOWLISTED", "This capability is not available for agent grants. External execution, MCP, provider, deployment, and secret capabilities are excluded.", 403, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const agentId = agentCapabilitiesMatch[1]!;
+      const agent = await env.DB.prepare("SELECT id FROM agents WHERE id = ? AND organization_id = ?").bind(agentId, member.organizationId).first<{ id: string }>();
+      if (!agent) return error("AGENT_NOT_FOUND", "The agent was not found in this organization.", 404, requestId);
+      const id = crypto.randomUUID();
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO agent_capabilities (id, organization_id, agent_id, capability, granted_by) VALUES (?, ?, ?, ?, ?)").bind(id, member.organizationId, agentId, capability, member.id),
+          env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+            VALUES (?, ?, 'member', ?, 'agent.capability.grant', 'agent', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, agentId, requestId, JSON.stringify({ capability })),
+        ]);
+      } catch { return error("CAPABILITY_ALREADY_GRANTED", "This capability is already granted to the agent.", 409, requestId); }
+      return json({ capability: { id, agentId, capability } }, 201, requestId);
+    }
+
+    const revokeAgentCapabilityMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/capabilities\/([^/]+)$/);
+    if (revokeAgentCapabilityMatch && request.method === "DELETE") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.manage" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const result = await env.DB.prepare("DELETE FROM agent_capabilities WHERE id = ? AND organization_id = ? AND agent_id = ?")
+        .bind(revokeAgentCapabilityMatch[2]!, member.organizationId, revokeAgentCapabilityMatch[1]!).run();
+      if (result.meta.changes !== 1) return error("CAPABILITY_NOT_FOUND", "The capability grant was not found.", 404, requestId);
+      await env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+        VALUES (?, ?, 'member', ?, 'agent.capability.revoke', 'agent', ?, 'allowed', ?, '{}')`)
+        .bind(crypto.randomUUID(), member.organizationId, member.id, revokeAgentCapabilityMatch[1]!, requestId).run();
+      return json({ revoked: true }, 200, requestId);
+    }
+
     const agentInstructionsMatch = url.pathname.match(/^\/api\/agents\/([^/]+)\/instructions$/);
     if (agentInstructionsMatch && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.read" });
