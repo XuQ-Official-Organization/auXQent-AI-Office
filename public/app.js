@@ -65,12 +65,13 @@ function renderRecords(items, label) {
     row.className = "record-row";
     const main = document.createElement("div");
     const title = document.createElement("strong");
-    title.textContent = item.summary || item.name || item.title || item.display_name || "Untitled record";
+    title.textContent = item.summary || item.name || item.title || item.email || item.display_name || "Untitled record";
     const meta = document.createElement("small");
     meta.textContent = item.action_type
       ? `${item.action_type} · ${item.risk_level || "risk pending"}`
       : item.decision || item.lesson || item.description || item.purpose || item.category || item.createdAt || item.created_at || "";
     if (item.rationale) meta.textContent += ` · Rationale: ${item.rationale}`;
+    if (activeView === "administration" && item.role) meta.textContent = `Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
     main.append(title, meta);
     const status = document.createElement("span");
     status.className = "record-status";
@@ -227,6 +228,7 @@ async function refresh() {
     $("system-status").previousElementSibling.style.background = "var(--orange)";
     if (error.code === "MEMBERSHIP_REQUIRED") {
       $("bootstrap-button").hidden = false;
+      $("accept-invitation-button").hidden = false;
     }
     setNotice("Sign-in or workspace setup required", error.message, "error");
   }
@@ -786,6 +788,36 @@ $("approval-form").addEventListener("submit", async (event) => {
     await openView("approvals");
   } catch (error) {
     $("approval-form-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("accept-invitation-button").addEventListener("click", () => {
+  $("accept-invitation-error").textContent = "";
+  $("accept-invitation-form").reset();
+  $("accept-invitation-dialog").showModal();
+  $("accept-invitation-token").focus();
+});
+$("close-accept-invitation").addEventListener("click", () => $("accept-invitation-dialog").close());
+$("accept-invitation-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-accept-invitation");
+  submit.disabled = true;
+  $("accept-invitation-error").textContent = "";
+  try {
+    const response = await fetch("/api/invitations/accept", {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ token: $("accept-invitation-token").value.trim() })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Invitation could not be accepted.");
+    $("accept-invitation-dialog").close();
+    $("accept-invitation-button").hidden = true;
+    setNotice("Invitation accepted", "Your organization membership is active. Loading the workspace…", "success");
+    await refresh();
+  } catch (error) {
+    $("accept-invitation-error").textContent = error.message;
   } finally {
     submit.disabled = false;
   }
