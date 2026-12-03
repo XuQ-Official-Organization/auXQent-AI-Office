@@ -17,7 +17,7 @@ XûQ Nexus is the integrated, owner-governed AI Operations Workspace. Its full p
 
 **Status: IN PROGRESS — NOT PRODUCTION READY.**
 
-The active implementation branch is `foundation/xuq-nexus-architecture`; the work is tracked in [draft PR #2](https://github.com/XuQ-Official-Organization/auXQent-AI-Office/pull/2).
+The active implementation branch is `foundation/xuq-nexus-architecture`. PR #2 was merged earlier; subsequent office-interface and production-only documentation updates are on this branch and have not been merged into `main`.
 
 The repository includes:
 - Multi-tenant D1 schema and migration validation.
