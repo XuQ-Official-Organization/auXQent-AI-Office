@@ -81,7 +81,8 @@ function renderRecords(items, label) {
     if (activeView === "mcp") meta.textContent = [item.endpoint, item.serverName, item.toolKey, item.requiresApproval ? "Approval required" : ""].filter(Boolean).join(" · ");
     if (activeView === "incidents") meta.textContent = [item.severity, item.source, item.createdAt].filter(Boolean).join(" · ");
     if (item.metric) meta.textContent = [item.status ? `Status: ${item.status}` : "", item.total !== undefined ? `Total: ${item.total}` : "", item.active !== undefined ? `Active: ${item.active}` : "", item.open !== undefined ? `Open: ${item.open}` : "", item.failed !== undefined ? `Failed: ${item.failed}` : "", item.pending !== undefined ? `Pending: ${item.pending}` : "", item.count !== null && item.count !== undefined ? `Count: ${item.count}` : ""].filter(Boolean).join(" · ");
-    if (activeView === "administration" && item.role) meta.textContent = `Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
+    if (activeView === "administration" && item.recordType === "invitation") meta.textContent = `Invitation · Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
+    if (activeView === "administration" && item.recordType === "member") meta.textContent = `Member · Role: ${item.role} · Joined: ${item.joinedAt || "—"}`;
     main.append(title, meta);
     const status = document.createElement("span");
     status.className = "record-status";
@@ -101,7 +102,16 @@ function renderRecords(items, label) {
       }
       row.append(actions);
     }
-    if (activeView === "administration" && item.id && item.status === "pending" && ["owner", "admin"].includes(currentMember?.role)) {
+    if (activeView === "administration" && item.recordType === "member" && item.role !== "owner" && ["owner", "admin"].includes(currentMember?.role)) {
+      const action = document.createElement("button");
+      action.type = "button";
+      action.className = `record-action ${item.status === "active" ? "reject" : "approve"}`;
+      action.dataset.memberStatus = item.status === "active" ? "suspended" : "active";
+      action.dataset.memberId = item.id;
+      action.textContent = item.status === "active" ? "Suspend" : "Reactivate";
+      row.append(action);
+    }
+    if (activeView === "administration" && item.recordType === "invitation" && item.id && item.status === "pending" && ["owner", "admin"].includes(currentMember?.role)) {
       const revoke = document.createElement("button");
       revoke.type = "button";
       revoke.className = "record-action reject";
@@ -245,7 +255,14 @@ async function openView(viewName) {
     return;
   }
   try {
-    if (viewName === "knowledge") {
+    if (viewName === "administration") {
+      const [members, invitations] = await Promise.all([api("/api/members"), api("/api/invitations")]);
+      const records = [
+        ...(members.items || []).map((item) => ({ ...item, recordType: "member" })),
+        ...(invitations.items || []).map((item) => ({ ...item, recordType: "invitation" }))
+      ];
+      renderRecords(records, "Members and invitations");
+    } else if (viewName === "knowledge") {
       const [documents, decisions, lessons, research] = await Promise.all([
         api("/api/knowledge"), api("/api/decisions"), api("/api/lessons"), api("/api/research")
       ]);
@@ -924,6 +941,27 @@ $("data-list").addEventListener("click", async (event) => {
       $("agent-instructions-dialog").showModal();
     } catch (error) {
       setNotice("Agent instructions unavailable", error.message, "error");
+    }
+    return;
+  }
+  const memberStatusButton = event.target.closest("button[data-member-status]");
+  if (memberStatusButton) {
+    const memberId = memberStatusButton.dataset.memberId;
+    const status = memberStatusButton.dataset.memberStatus;
+    memberStatusButton.disabled = true;
+    try {
+      const response = await fetch(`/api/members/${encodeURIComponent(memberId)}`, {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "content-type": "application/json", "accept": "application/json" },
+        body: JSON.stringify({ status })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Member status could not be updated.");
+      setNotice("Membership updated", `Member status: ${status}.`, "success");
+      await openView("administration");
+    } catch (error) {
+      setNotice("Membership update failed", error.message, "error");
+      memberStatusButton.disabled = false;
     }
     return;
   }
