@@ -13,15 +13,49 @@ export interface PlanValidation {
 /** Validate a task DAG and return a stable dependency-first order. */
 export function validateTaskPlan(tasks: PlannedTask[]): PlanValidation {
   const errors: string[] = [];
+  if (!Array.isArray(tasks)) {
+    return { valid: false, errors: ["Task plan must be an array"], dispatchOrder: [] };
+  }
+  if (tasks.length > 100) {
+    return { valid: false, errors: ["A task plan cannot contain more than 100 tasks"], dispatchOrder: [] };
+  }
+
   const byId = new Map<string, PlannedTask>();
-  for (const task of tasks) {
-    if (!task.id || byId.has(task.id)) errors.push(`Duplicate or empty task id: ${task.id}`);
-    byId.set(task.id, task);
+  for (const candidate of tasks as unknown[]) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+      errors.push("Every planned task must be an object");
+      continue;
+    }
+    const task = candidate as PlannedTask;
+    if (typeof task.id !== "string" || !task.id.trim() || task.id.length > 128) {
+      errors.push("Every task must have a non-empty ID of at most 128 characters");
+      continue;
+    }
+    if (byId.has(task.id)) {
+      errors.push(`Duplicate task id: ${task.id}`);
+      continue;
+    }
+    if (!Array.isArray(task.dependsOn) || task.dependsOn.length > 100) {
+      errors.push(`Task ${task.id} must have an array of at most 100 dependencies`);
+      continue;
+    }
     if (!Number.isInteger(task.priority) || task.priority < 1 || task.priority > 5) {
       errors.push(`Invalid priority for task ${task.id}`);
     }
+    const seenDependencies = new Set<string>();
+    for (const dependency of task.dependsOn as unknown[]) {
+      if (typeof dependency !== "string" || !dependency.trim() || dependency.length > 128) {
+        errors.push(`Task ${task.id} has an invalid dependency ID`);
+      } else if (seenDependencies.has(dependency)) {
+        errors.push(`Task ${task.id} has duplicate dependency ${dependency}`);
+      } else {
+        seenDependencies.add(dependency);
+      }
+    }
+    byId.set(task.id, task);
   }
-  for (const task of tasks) {
+
+  for (const task of byId.values()) {
     for (const dependency of task.dependsOn) {
       if (!byId.has(dependency)) errors.push(`Unknown dependency ${dependency} for task ${task.id}`);
       if (dependency === task.id) errors.push(`Task ${task.id} cannot depend on itself`);
