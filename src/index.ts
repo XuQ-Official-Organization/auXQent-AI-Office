@@ -1711,13 +1711,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         const agent = await env.DB.prepare("SELECT id FROM agents WHERE id = ? AND organization_id = ?").bind(agentId, member.organizationId).first<{ id: string }>();
         if (!agent) return error("AGENT_NOT_FOUND", "The agent was not found in this organization.", 404, requestId);
       }
-      await env.DB.batch([
+      const assignmentResult = await env.DB.batch([
         env.DB.prepare("UPDATE tasks SET assigned_agent_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND organization_id = ? AND status = 'draft'").bind(agentId, taskId, member.organizationId),
         env.DB.prepare(`INSERT INTO task_events (id, organization_id, task_id, actor_type, actor_id, event_type, reason, correlation_id)
           SELECT ?, ?, ?, 'member', ?, 'task.assigned', ?, ? WHERE changes() = 1`).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, agentId || "unassigned", requestId),
         env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
           SELECT ?, ?, 'member', ?, 'task.assign', 'task', ?, 'allowed', ?, ? WHERE changes() = 1`).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ agentId })),
       ]);
+      if (assignmentResult[0]?.meta.changes !== 1) return error("TASK_STATE_CONFLICT", "The task changed before assignment could be saved.", 409, requestId);
       return json({ task: { id: taskId, assignedAgentId: agentId } }, 200, requestId);
     }
 
