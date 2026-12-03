@@ -955,12 +955,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
             decisionStatements.push(env.DB.prepare(
               `INSERT INTO tasks
                 (id, organization_id, title, description, status, priority, assigned_agent_id,
-                 created_by, idempotency_key, max_attempts, available_at)
+                 created_by, idempotency_key, max_attempts, available_at,
+                 action_type, action_payload_json, action_schema_version)
                SELECT ?, ?, ?, ?, 'queued', ?, ?, ?, ?, 3,
-                      strftime('%Y-%m-%dT%H:%M:%fZ','now')
+                      strftime('%Y-%m-%dT%H:%M:%fZ','now'), ?, ?, 1
                 WHERE ${approvalGuard}`
             ).bind(taskId, member.organizationId, task.title, task.description, task.priority,
               task.assignedAgentId, member.id, `ca:${approvedPlan.id}:${validation.tasks.indexOf(task)}`,
+              task.action?.actionType ?? "manual", JSON.stringify(task.action?.payload ?? {}),
               approval.targetId, member.organizationId, approvedPlan.revision + 1, approvalId, member.organizationId));
           }
           for (const task of validation.tasks) {
