@@ -10,7 +10,7 @@
     "not_found_handling": "single-page-application"
   },
   "triggers": {
-    "crons": ["0 * * * *"]
+    "crons": ["*/15 * * * *"]
   },
   "d1_databases": [
     {
@@ -25,6 +25,7 @@
     "ACCESS_TEAM_DOMAIN": "REPLACE_WITH_CLOUDFLARE_ACCESS_TEAM_DOMAIN",
     "ACCESS_AUD": "REPLACE_WITH_CLOUDFLARE_ACCESS_APPLICATION_AUD",
     "OWNER_EMAIL": "REPLACE_WITH_OWNER_EMAIL",
-    "TASK_MAINTENANCE_ENABLED": "false"
+    "TASK_MAINTENANCE_ENABLED": "false",
+    "AUTOMATION_SCHEDULER_ENABLED": "false"
   }
 }
