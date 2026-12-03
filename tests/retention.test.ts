@@ -23,13 +23,15 @@ describe("bounded retention cleanup", () => {
     expect(result).toEqual({
       policiesChecked: 2, recordsDeleted: 24, auditEventsWritten: 2, skippedPolicies: 0,
     });
-    expect(statements).toHaveLength(4);
-    expect(statements[0]).toContain("DELETE FROM notifications");
-    expect(statements[0]).toContain("LIMIT ?");
-    expect(statements[1]).toContain("retention.records.purged");
-    expect(statements[2]).toContain("DELETE FROM metric_snapshots");
-    expect(statements[2]).toContain("LIMIT ?");
-    expect(statements[0]).not.toContain("audit_events");
+    expect(statements).toHaveLength(5);
+    expect(statements[0]).toContain("FROM retention_policies");
+    expect(statements[0]).toContain("IN ('notifications','metric_snapshots')");
+    expect(statements[1]).toContain("DELETE FROM notifications");
+    expect(statements[1]).toContain("LIMIT ?");
+    expect(statements[2]).toContain("retention.records.purged");
+    expect(statements[3]).toContain("DELETE FROM metric_snapshots");
+    expect(statements[3]).toContain("LIMIT ?");
+    expect(statements[1]).not.toContain("audit_events");
   });
 
   it("does not query or delete records for inactive organizations", async () => {
