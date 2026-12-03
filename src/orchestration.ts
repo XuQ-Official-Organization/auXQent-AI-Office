@@ -1,3 +1,4 @@
+import { validateTaskAction, type TaskAction } from "./task-actions";
 export interface PlannedTask {
   id: string;
   dependsOn: string[];
@@ -148,6 +149,7 @@ export interface CentralPlanTask {
   dependsOn: string[];
   priority: number;
   assignedAgentId: string | null;
+  action: TaskAction | null;
 }
 
 export interface CentralPlanValidation {
@@ -192,7 +194,7 @@ export function validateCentralAgentPlan(
       continue;
     }
     const task = candidate as Record<string, unknown>;
-    const allowed = ["id", "title", "description", "dependsOn", "priority", "assignedAgentId"];
+    const allowed = ["id", "title", "description", "dependsOn", "priority", "assignedAgentId", "action"];
     if (Object.keys(task).some(key => !allowed.includes(key))) {
       errors.push(`Task at index ${index} contains unsupported fields`);
       continue;
@@ -216,6 +218,11 @@ export function validateCentralAgentPlan(
     }
     const assignedAgentId = task.assignedAgentId === undefined || task.assignedAgentId === null
       ? null : task.assignedAgentId;
+    const action = task.action === undefined || task.action === null
+      ? null : validateTaskAction(task.action);
+    if (task.action !== undefined && task.action !== null && !action) {
+      errors.push(`Task ${task.id} has an unsupported or invalid typed action`);
+    }
     if (assignedAgentId !== null &&
         (typeof assignedAgentId !== "string" || !agentIds.has(assignedAgentId))) {
       errors.push(`Task ${task.id} references an unavailable agent`);
@@ -223,7 +230,8 @@ export function validateCentralAgentPlan(
     if (typeof task.title === "string" && typeof task.description === "string" &&
         Array.isArray(task.dependsOn) && task.dependsOn.every(dependency => typeof dependency === "string") &&
         typeof task.priority === "number" && Number.isInteger(task.priority) &&
-        (assignedAgentId === null || (typeof assignedAgentId === "string" && agentIds.has(assignedAgentId)))) {
+        (assignedAgentId === null || (typeof assignedAgentId === "string" && agentIds.has(assignedAgentId))) &&
+        (task.action === undefined || task.action === null || action !== null)) {
       tasks.push({
         id: task.id,
         title: task.title.trim(),
@@ -231,6 +239,7 @@ export function validateCentralAgentPlan(
         dependsOn: [...task.dependsOn] as string[],
         priority: task.priority,
         assignedAgentId: assignedAgentId as string | null,
+        action,
       });
     }
   }
