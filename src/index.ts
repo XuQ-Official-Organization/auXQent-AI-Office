@@ -1479,6 +1479,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?")
           .bind(projectId, member.organizationId).first();
         if (!project) return error("PROJECT_NOT_FOUND", "The selected project was not found in this organization.", 404, requestId);
+        if (!(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have permission to create conversations in this project.", 403, requestId);
       }
       if (roomId) {
         const room = await env.DB.prepare("SELECT id FROM office_rooms WHERE id = ? AND organization_id = ?")
@@ -1574,9 +1575,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         return error("POLICY_DENIED", decision.reason, 403, requestId);
       }
       const conversation = await env.DB.prepare(
-        "SELECT id FROM conversations WHERE id = ? AND organization_id = ?"
+        "SELECT id, project_id AS projectId FROM conversations WHERE id = ? AND organization_id = ?"
       ).bind(conversationId, member.organizationId).first();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      if (conversation.projectId && !(await projectAccessAllowed(env, member.organizationId, conversation.projectId, member, "read"))) return error("CONVERSATION_NOT_FOUND", "The conversation was not found or is not accessible.", 404, requestId);
       const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?")
         .bind(member.organizationId, conversationId).first<{ count: number }>();
       const isParticipant = await env.DB.prepare("SELECT 1 AS ok FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?")
@@ -1626,9 +1628,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const conversationId = conversationMessagesMatch[1];
       if (!conversationId) return error("INVALID_CONVERSATION_ID", "The conversation ID is invalid.", 400, requestId);
       const conversation = await env.DB.prepare(
-        "SELECT id FROM conversations WHERE id = ? AND organization_id = ?"
+        "SELECT id, project_id AS projectId FROM conversations WHERE id = ? AND organization_id = ?"
       ).bind(conversationId, member.organizationId).first();
       if (!conversation) return error("CONVERSATION_NOT_FOUND", "The conversation was not found in this organization.", 404, requestId);
+      if (conversation.projectId && !(await projectAccessAllowed(env, member.organizationId, conversation.projectId, member, "write"))) return error("CONVERSATION_ACCESS_DENIED", "You do not have permission to send messages in this project conversation.", 403, requestId);
       const participantCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_participants WHERE organization_id = ? AND conversation_id = ?")
         .bind(member.organizationId, conversationId).first<{ count: number }>();
       const isParticipant = await env.DB.prepare("SELECT 1 AS ok FROM conversation_participants WHERE organization_id = ? AND conversation_id = ? AND member_id = ?")
