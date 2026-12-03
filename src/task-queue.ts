@@ -217,3 +217,140 @@ export async function completeClaimedTask(
   ]);
   return (results[2]?.results?.length ?? 0) === 1;
 }
+
+
+/** Record a failed attempt and schedule bounded retry, or mark the task terminal. */
+export async function failClaimedTask(
+  db: TaskQueueDatabase,
+  organizationId: string,
+  leaseToken: string,
+  errorCode: string,
+  errorMessage: string,
+  now: string = new Date().toISOString(),
+  retryDelaySeconds = 60,
+): Promise<"retry_wait" | "failed" | null> {
+  if (!organizationId || organizationId.length > 128 || !leaseToken || leaseToken.length > 128 ||
+      !/^[A-Z0-9_.-]{1,64}$/i.test(errorCode) || typeof errorMessage !== "string" ||
+      errorMessage.length > 2_000 || !Number.isFinite(Date.parse(now)) ||
+      !Number.isInteger(retryDelaySeconds) || retryDelaySeconds < 5 || retryDelaySeconds > 86_400) {
+    throw new Error("Task failure input is invalid.");
+  }
+  const availableAt = new Date(Date.parse(now) + retryDelaySeconds * 1_000).toISOString();
+  const eventId = crypto.randomUUID();
+  const results = await db.batch([
+    db.prepare(`INSERT INTO task_events
+      (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status, reason)
+      SELECT ?, t.organization_id, t.id, 'system',
+        (SELECT worker_id FROM task_attempts WHERE organization_id = t.organization_id
+          AND task_id = t.id AND attempt_number = t.attempt_count),
+        'task.failed_attempt', 'running',
+        CASE WHEN t.attempt_count < t.max_attempts THEN 'retry_wait' ELSE 'failed' END, ?
+      FROM tasks t WHERE t.organization_id = ? AND t.lease_owner = ?
+        AND t.status IN ('leased','running') AND t.lease_expires_at > ?`)
+      .bind(eventId, JSON.stringify({ code: errorCode, message: errorMessage }), organizationId, leaseToken, now),
+    db.prepare(`UPDATE task_attempts SET status = 'failed', finished_at = ?,
+        error_code = ?, error_message = ?
+      WHERE organization_id = ?
+        AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND lease_owner = ?
+          AND status IN ('leased','running') AND lease_expires_at > ?)
+        AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ?
+          AND status IN ('leased','running') AND lease_expires_at > ?)
+        AND status IN ('leased','running')`)
+      .bind(now, errorCode, errorMessage, organizationId, organizationId, leaseToken, now, organizationId, leaseToken, now),
+    db.prepare(`UPDATE tasks
+      SET status = CASE WHEN attempt_count < max_attempts THEN 'retry_wait' ELSE 'failed' END,
+          available_at = CASE WHEN attempt_count < max_attempts THEN ? ELSE available_at END,
+          failure_code = ?, failure_message = ?,
+          completed_at = CASE WHEN attempt_count < max_attempts THEN NULL ELSE ? END,
+          lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+      WHERE organization_id = ? AND lease_owner = ?
+        AND status IN ('leased','running') AND lease_expires_at > ?
+      RETURNING status`)
+      .bind(availableAt, errorCode, errorMessage, now, now, organizationId, leaseToken, now),
+  ]);
+  const status = (results[2]?.results?.[0] as { status?: string } | undefined)?.status;
+  return status === "retry_wait" || status === "failed" ? status : null;
+}
+
+/** Requeue retry_wait tasks whose backoff period has elapsed. */
+export async function promoteDueRetries(
+  db: TaskQueueDatabase,
+  organizationId: string,
+  now: string = new Date().toISOString(),
+  limit = 25,
+): Promise<number> {
+  if (!organizationId || organizationId.length > 128 || !Number.isFinite(Date.parse(now)) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error("Retry promotion input is invalid.");
+  }
+  const eventId = crypto.randomUUID();
+  const results = await db.batch([
+    db.prepare(`INSERT INTO task_events
+      (id, organization_id, task_id, actor_type, event_type, from_status, to_status, reason)
+      SELECT lower(hex(randomblob(16))), organization_id, id, 'system',
+        'task.retry_ready', 'retry_wait', 'queued', 'Retry delay elapsed'
+      FROM tasks WHERE organization_id = ? AND status = 'retry_wait'
+        AND available_at <= ? ORDER BY available_at ASC LIMIT ?`)
+      .bind(organizationId, now, limit),
+    db.prepare(`UPDATE tasks SET status = 'queued', updated_at = ?
+      WHERE id IN (SELECT id FROM tasks WHERE organization_id = ?
+        AND status = 'retry_wait' AND available_at <= ?
+        ORDER BY available_at ASC LIMIT ?)
+      AND organization_id = ? AND status = 'retry_wait'`)
+      .bind(now, organizationId, now, limit, organizationId),
+  ]);
+  void eventId;
+  return results[1]?.meta?.changes ?? 0;
+}
+
+/** Recover expired leases without allowing the previous worker to finish them. */
+export async function recoverExpiredTaskLeases(
+  db: TaskQueueDatabase,
+  organizationId: string,
+  now: string = new Date().toISOString(),
+  retryDelaySeconds = 60,
+  limit = 25,
+): Promise<number> {
+  if (!organizationId || organizationId.length > 128 || !Number.isFinite(Date.parse(now)) ||
+      !Number.isInteger(retryDelaySeconds) || retryDelaySeconds < 5 || retryDelaySeconds > 86_400 ||
+      !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error("Lease recovery input is invalid.");
+  }
+  const availableAt = new Date(Date.parse(now) + retryDelaySeconds * 1_000).toISOString();
+  const results = await db.batch([
+    db.prepare(`INSERT INTO task_events
+      (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status, reason)
+      SELECT lower(hex(randomblob(16))), t.organization_id, t.id, 'system',
+        (SELECT worker_id FROM task_attempts WHERE organization_id = t.organization_id
+          AND task_id = t.id AND attempt_number = t.attempt_count),
+        'task.lease_expired',
+        t.status,
+        CASE WHEN t.attempt_count < t.max_attempts THEN 'retry_wait' ELSE 'failed' END,
+        'Worker lease expired'
+      FROM tasks t WHERE t.organization_id = ? AND t.status IN ('leased','running')
+        AND t.lease_expires_at <= ?
+      ORDER BY t.lease_expires_at ASC LIMIT ?`)
+      .bind(organizationId, now, limit),
+    db.prepare(`UPDATE task_attempts SET status = 'abandoned', finished_at = ?,
+        error_code = 'LEASE_EXPIRED', error_message = 'Worker lease expired'
+      WHERE organization_id = ? AND status IN ('leased','running')
+        AND task_id IN (SELECT id FROM tasks WHERE organization_id = ?
+          AND status IN ('leased','running') AND lease_expires_at <= ?
+          ORDER BY lease_expires_at ASC LIMIT ?)`)
+      .bind(now, organizationId, organizationId, now, limit),
+    db.prepare(`UPDATE tasks SET
+        status = CASE WHEN attempt_count < max_attempts THEN 'retry_wait' ELSE 'failed' END,
+        available_at = CASE WHEN attempt_count < max_attempts THEN ? ELSE available_at END,
+        failure_code = 'LEASE_EXPIRED', failure_message = 'Worker lease expired',
+        completed_at = CASE WHEN attempt_count < max_attempts THEN NULL ELSE ? END,
+        lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
+      WHERE organization_id = ? AND status IN ('leased','running')
+        AND lease_expires_at <= ?
+        AND id IN (SELECT id FROM tasks WHERE organization_id = ?
+          AND status IN ('leased','running') AND lease_expires_at <= ?
+          ORDER BY lease_expires_at ASC LIMIT ?)
+      RETURNING id`)
+      .bind(availableAt, now, now, organizationId, now, organizationId, now, limit),
+  ]);
+  return results[2]?.results?.length ?? 0;
+}
