@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   claimNextAutomationRun, completeAutomationRun, failAutomationRun,
-  heartbeatAutomationRun, type AutomationRunDatabase,
+  heartbeatAutomationRun, recoverExpiredAutomationRuns, type AutomationRunDatabase,
 } from "../src/automation-runs";
 
 describe("automation run lease lifecycle", () => {
@@ -69,6 +69,34 @@ describe("automation run lease lifecycle", () => {
     expect(statements[0]).toContain("status = 'succeeded'");
     expect(statements[1]).toContain("lease_token = NULL");
     expect(statements[1]).toContain("lease_expires_at > ?");
+  });
+
+  it("abandons expired attempts and recovers runs with bounded retry", async () => {
+    const statements: string[] = [];
+    const db: AutomationRunDatabase = {
+      prepare(sql) { return { bind() { statements.push(sql); return this; } }; },
+      batch: vi.fn(async () => [
+        { meta: { changes: 1 } },
+        { results: [{ id: "run-1", status: "pending" }] },
+        { meta: { changes: 1 } },
+      ]),
+    };
+    await expect(recoverExpiredAutomationRuns(
+      db, "org-1", "2026-12-03T10:00:00.000Z", 30, 25,
+    )).resolves.toBe(1);
+    expect(statements[0]).toContain("status = 'abandoned'");
+    expect(statements[0]).toContain("lease_expires_at <= ?");
+    expect(statements[1]).toContain("attempt_count < max_attempts");
+    expect(statements[1]).toContain("lease_token = NULL");
+    expect(statements[2]).toContain("automation.run.lease_expired");
+  });
+
+  it("rejects invalid recovery bounds before touching D1", async () => {
+    const batch = vi.fn();
+    const db: AutomationRunDatabase = { prepare: () => ({ bind() { return this; } }), batch };
+    await expect(recoverExpiredAutomationRuns(db, "org-1", "invalid")).rejects.toThrow("recovery input");
+    await expect(recoverExpiredAutomationRuns(db, "org-1", "2026-12-03T10:00:00.000Z", 60, 101)).rejects.toThrow("recovery input");
+    expect(batch).not.toHaveBeenCalled();
   });
 
   it("schedules bounded retry or terminal failure under the live lease", async () => {
