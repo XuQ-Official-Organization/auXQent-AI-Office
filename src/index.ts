@@ -2088,10 +2088,11 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const content = typeof input.content === "string" ? input.content.trim() : "";
       const category = typeof input.category === "string" ? input.category.trim() : "general";
       const visibility = input.visibility === "private" ? "private" : input.visibility === "organization" ? "organization" : "";
+      const projectId = typeof input.projectId === "string" && input.projectId.trim() ? input.projectId.trim() : null;
       const sourceUrl = typeof input.sourceUrl === "string" && input.sourceUrl.trim() ? input.sourceUrl.trim() : null;
       const sourceLabel = typeof input.sourceLabel === "string" && input.sourceLabel.trim() ? input.sourceLabel.trim() : null;
-      if (!title || title.length > 200 || !content || content.length > 50_000 || !category || category.length > 80 || !visibility) {
-        return error("INVALID_KNOWLEDGE_DOCUMENT", "Provide a title (1–200 characters), content (1–50,000 characters), category (1–80 characters), and visibility of private or organization.", 400, requestId);
+      if (!title || title.length > 200 || !content || content.length > 50_000 || !category || category.length > 80 || !visibility || ((visibility === "project") !== Boolean(projectId))) {
+        return error("INVALID_KNOWLEDGE_DOCUMENT", "Provide a title (1–200 characters), content (1–50,000 characters), category (1–80 characters), and a valid visibility/project combination.", 400, requestId);
       }
       if (sourceLabel && sourceLabel.length > 160) {
         return error("INVALID_SOURCE_LABEL", "The source label must be 160 characters or fewer.", 400, requestId);
@@ -2109,13 +2110,18 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (decision.effect !== "allow") {
         return error("POLICY_DENIED", decision.reason, 403, requestId);
       }
+      if (projectId) {
+        const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
+        if (!project) return error("PROJECT_NOT_FOUND", "The selected project does not exist in this organization.", 404, requestId);
+        if (!(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have permission to create knowledge in this project.", 403, requestId);
+      }
       const documentId = crypto.randomUUID();
       await env.DB.batch([
         env.DB.prepare(
           `INSERT INTO knowledge_documents
-            (id, organization_id, title, content, category, visibility, source_url, source_label, created_by, updated_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        ).bind(documentId, member.organizationId, title, content, category, visibility, sourceUrl, sourceLabel, member.id, member.id),
+            (id, organization_id, project_id, title, content, category, visibility, source_url, source_label, created_by, updated_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(documentId, member.organizationId, projectId, title, content, category, visibility, sourceUrl, sourceLabel, member.id, member.id),
         env.DB.prepare(
           `INSERT INTO audit_events
             (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
