@@ -147,6 +147,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 ## Current verified status
 
 - [x] Repository identity and isolated working branch verified.
+- [x] README project-status and release-blocker documentation refreshed; CI run #557 passed for commit `67e146d` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
 - [x] Automated UI integrity validation runs in GitHub Actions; CI run #448 (push) and #449 (pull request) passed for commit `6211e1d7`, including TypeScript, browser JavaScript syntax, duplicate/missing HTML ID checks, SQLite migration validation, and unit tests.
 - [x] Automation schedule configuration validation and interval form added; CI run #461 passed for commit `1e6eb4bc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests). Schedules remain paused and no scheduler/action runtime is enabled.
 - [x] Tenant-scoped task attempt-history API and authorization tests added; CI run #468 passed for commit `8c6880dc` (TypeScript, JavaScript syntax, UI integrity, SQLite migrations, and unit tests).
