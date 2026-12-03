@@ -801,18 +801,57 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         ? "critical" : "high";
       const approvalId = crypto.randomUUID();
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO approval_requests
-            (id, organization_id, requested_by_type, requested_by_id, action_type, target_type, target_id, summary, risk_level, status, expires_at)
-           VALUES (?, ?, 'member', ?, ?, ?, ?, ?, ?, 'pending', ?)`
-        ).bind(approvalId, member.organizationId, member.id, actionType, targetType, targetId, summary, riskLevel, expiresAt),
-        env.DB.prepare(
-          `INSERT INTO audit_events
-            (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
-           VALUES (?, ?, 'member', ?, 'approval.request', 'approval', ?, 'allowed', ?, ?)`
-        ).bind(crypto.randomUUID(), member.organizationId, member.id, approvalId, requestId, JSON.stringify({ actionType, targetType, targetId, riskLevel })),
-      ]);
+      if (actionType === "central_agent.plan.execute") {
+        if (targetType !== "central_agent_plan") {
+          return error("INVALID_APPROVAL_TARGET", "Central Agent plan execution approvals must target a central_agent_plan.", 400, requestId);
+        }
+        const plan = await env.DB.prepare(
+          "SELECT id, created_by AS createdBy, status, revision FROM central_agent_plans WHERE id = ? AND organization_id = ?"
+        ).bind(targetId, member.organizationId)
+          .first<{ id: string; createdBy: string; status: string; revision: number }>();
+        if (!plan) return error("PLAN_NOT_FOUND", "The Central Agent plan was not found.", 404, requestId);
+        if (member.role !== "owner" && member.role !== "admin" && plan.createdBy !== member.id) {
+          return error("PLAN_ACCESS_DENIED", "You cannot request approval for another member's plan.", 403, requestId);
+        }
+        if (plan.status !== "draft") return error("PLAN_NOT_APPROVABLE", "Only draft plans can be submitted for approval.", 409, requestId);
+        const results = await env.DB.batch([
+          env.DB.prepare(`UPDATE central_agent_plans
+            SET status = 'pending_approval', revision = revision + 1,
+                updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE id = ? AND organization_id = ? AND status = 'draft' AND revision = ?`)
+            .bind(targetId, member.organizationId, plan.revision),
+          env.DB.prepare(`INSERT INTO approval_requests
+            (id, organization_id, requested_by_type, requested_by_id, action_type, target_type,
+             target_id, summary, risk_level, status, expires_at)
+            SELECT ?, ?, 'member', ?, ?, ?, ?, ?, ?, 'pending', ?
+            WHERE changes() = 1`)
+            .bind(approvalId, member.organizationId, member.id, actionType, targetType, targetId, summary, riskLevel, expiresAt),
+          env.DB.prepare(`INSERT INTO audit_events
+            (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+             outcome, correlation_id, metadata_json)
+            SELECT ?, ?, 'member', ?, 'approval.request', 'approval', ?, 'allowed', ?, ?
+            WHERE EXISTS (SELECT 1 FROM approval_requests WHERE id = ? AND organization_id = ?)`)
+            .bind(crypto.randomUUID(), member.organizationId, member.id, approvalId, requestId,
+              JSON.stringify({ actionType, targetType, targetId, riskLevel, planRevision: plan.revision + 1 }),
+              approvalId, member.organizationId),
+        ]);
+        if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
+          return error("PLAN_APPROVAL_CONFLICT", "The plan changed before approval could be requested.", 409, requestId);
+        }
+      } else {
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO approval_requests
+              (id, organization_id, requested_by_type, requested_by_id, action_type, target_type, target_id, summary, risk_level, status, expires_at)
+             VALUES (?, ?, 'member', ?, ?, ?, ?, ?, ?, 'pending', ?)`
+          ).bind(approvalId, member.organizationId, member.id, actionType, targetType, targetId, summary, riskLevel, expiresAt),
+          env.DB.prepare(
+            `INSERT INTO audit_events
+              (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+             VALUES (?, ?, 'member', ?, 'approval.request', 'approval', ?, 'allowed', ?, ?)`
+          ).bind(crypto.randomUUID(), member.organizationId, member.id, approvalId, requestId, JSON.stringify({ actionType, targetType, targetId, riskLevel })),
+        ]);
+      }
       return json({ approval: { id: approvalId, actionType, targetType, targetId, summary, riskLevel, status: "pending", expiresAt } }, 201, requestId);
     }
 
