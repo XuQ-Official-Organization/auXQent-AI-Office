@@ -58,22 +58,22 @@ async function listForOrganization(
     projects: {
       sql: `SELECT id, name, description, status, owner_member_id, revision, created_at, updated_at
               FROM projects WHERE organization_id = ?
-                AND (NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = projects.organization_id AND pm.project_id = projects.id)
+                AND (? IN ('owner','admin') OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = projects.organization_id AND pm.project_id = projects.id)
                      OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = projects.organization_id AND pm.project_id = projects.id AND pm.member_id = ?)
                      OR EXISTS (SELECT 1 FROM projects p WHERE p.id = projects.id AND p.organization_id = projects.organization_id AND p.owner_member_id = ?))
               ORDER BY created_at DESC LIMIT ?`,
-      values: [organizationId, memberId, memberId, safeLimit],
+      values: [organizationId, memberRole, memberId, memberId, safeLimit],
     },
     tasks: {
       sql: `SELECT id, project_id, parent_task_id, title, description, status, priority,
                     assigned_agent_id, created_by, attempt_count, max_attempts,
                     created_at, updated_at, completed_at, result_summary
               FROM tasks WHERE organization_id = ?
-                AND (project_id IS NULL OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = tasks.organization_id AND pm.project_id = tasks.project_id)
+                AND (project_id IS NULL OR ? IN ('owner','admin') OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = tasks.organization_id AND pm.project_id = tasks.project_id)
                      OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = tasks.organization_id AND pm.project_id = tasks.project_id AND pm.member_id = ?)
                      OR EXISTS (SELECT 1 FROM projects p WHERE p.id = tasks.project_id AND p.organization_id = tasks.organization_id AND p.owner_member_id = ?))
               ORDER BY created_at DESC LIMIT ?`,
-      values: [organizationId, memberId, memberId, safeLimit],
+      values: [organizationId, memberRole, memberId, memberId, safeLimit],
     },
     knowledge_documents: {
       sql: `SELECT id, project_id, title, content, category, visibility, source_url,
@@ -82,11 +82,12 @@ async function listForOrganization(
               WHERE organization_id = ?
                 AND (visibility = 'organization' OR (visibility = 'private' AND created_by = ?)
                      OR (visibility = 'project' AND project_id IS NOT NULL
-                         AND (NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = knowledge_documents.organization_id AND pm.project_id = knowledge_documents.project_id)
+                         AND (? IN ('owner','admin')
+                              OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = knowledge_documents.organization_id AND pm.project_id = knowledge_documents.project_id)
                               OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = knowledge_documents.organization_id AND pm.project_id = knowledge_documents.project_id AND pm.member_id = ?)
                               OR EXISTS (SELECT 1 FROM projects p WHERE p.id = knowledge_documents.project_id AND p.organization_id = knowledge_documents.organization_id AND p.owner_member_id = ?))))
               ORDER BY updated_at DESC LIMIT ?`,
-      values: [organizationId, memberId, memberId, memberId, safeLimit],
+      values: [organizationId, memberId, memberRole, memberId, memberId, safeLimit],
     },
     approval_requests: {
       sql: `SELECT id, requested_by_type, requested_by_id, action_type, target_type, target_id,
@@ -118,21 +119,21 @@ async function listForOrganization(
       sql: `SELECT id, project_id AS projectId, title, decision, rationale, status,
                     decided_by AS decidedBy, created_at AS createdAt
               FROM decisions WHERE organization_id = ?
-                AND (project_id IS NULL OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = decisions.organization_id AND pm.project_id = decisions.project_id)
+                AND (project_id IS NULL OR ? IN ('owner','admin') OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = decisions.organization_id AND pm.project_id = decisions.project_id)
                      OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = decisions.organization_id AND pm.project_id = decisions.project_id AND pm.member_id = ?)
                      OR EXISTS (SELECT 1 FROM projects p WHERE p.id = decisions.project_id AND p.organization_id = decisions.organization_id AND p.owner_member_id = ?))
               ORDER BY created_at DESC LIMIT ?`,
-      values: [organizationId, memberId, memberId, safeLimit],
+      values: [organizationId, memberRole, memberId, memberId, safeLimit],
     },
     lessons: {
       sql: `SELECT id, project_id AS projectId, title, lesson, source_task_id AS sourceTaskId,
                     created_by AS createdBy, created_at AS createdAt
               FROM lessons WHERE organization_id = ?
-                AND (project_id IS NULL OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = lessons.organization_id AND pm.project_id = lessons.project_id)
+                AND (project_id IS NULL OR ? IN ('owner','admin') OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = lessons.organization_id AND pm.project_id = lessons.project_id)
                      OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.organization_id = lessons.organization_id AND pm.project_id = lessons.project_id AND pm.member_id = ?)
                      OR EXISTS (SELECT 1 FROM projects p WHERE p.id = lessons.project_id AND p.organization_id = lessons.organization_id AND p.owner_member_id = ?))
               ORDER BY created_at DESC LIMIT ?`,
-      values: [organizationId, memberId, memberId, safeLimit],
+      values: [organizationId, memberRole, memberId, memberId, safeLimit],
     },
   } as const;
   const query = queries[table];
