@@ -1,6 +1,7 @@
 import { requireMember, verifyAccessIdentity, AuthError } from "./auth";
 import type { Env, ApiErrorBody, AuthenticatedMember } from "./types";
 import { evaluatePolicy, approvalGatedActions } from "./policy";
+import { validateAutomationTrigger } from "./orchestration";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -1379,8 +1380,12 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           !actionConfig || typeof actionConfig !== "object" || Array.isArray(actionConfig)) {
         return error("INVALID_AUTOMATION_CONFIG", "Trigger and action configuration must be JSON objects.", 400, requestId);
       }
-      if (Object.keys(triggerConfig).length > 0 || Object.keys(actionConfig).length > 0) {
-        return error("AUTOMATION_CONFIG_NOT_READY", "Only empty configurations are accepted until trigger/action schemas and runtime validation are implemented.", 400, requestId);
+      const triggerValidation = validateAutomationTrigger(triggerType, triggerConfig);
+      if (!triggerValidation.valid) {
+        return error("INVALID_AUTOMATION_TRIGGER", triggerValidation.error || "The trigger configuration is invalid.", 400, requestId);
+      }
+      if (Object.keys(actionConfig).length > 0) {
+        return error("AUTOMATION_ACTIONS_NOT_READY", "Action execution is not available. Automations are saved paused and cannot run until the action runtime is implemented.", 400, requestId);
       }
       const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "automation.manage" });
       if (decision.effect !== "allow") {
@@ -1392,14 +1397,14 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           `INSERT INTO automations
             (id, organization_id, name, description, trigger_type, trigger_config, action_config, status, created_by)
            VALUES (?, ?, ?, ?, ?, ?, ?, 'paused', ?)`
-        ).bind(automationId, member.organizationId, name, description, triggerType, JSON.stringify(triggerConfig), JSON.stringify(actionConfig), member.id),
+        ).bind(automationId, member.organizationId, name, description, triggerType, JSON.stringify(triggerValidation.normalizedConfig), JSON.stringify(actionConfig), member.id),
         env.DB.prepare(
           `INSERT INTO audit_events
             (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
            VALUES (?, ?, 'member', ?, 'automation.create', 'automation', ?, 'allowed', ?, ?)`
-        ).bind(crypto.randomUUID(), member.organizationId, member.id, automationId, requestId, JSON.stringify({ triggerType, initialStatus: "paused" })),
+        ).bind(crypto.randomUUID(), member.organizationId, member.id, automationId, requestId, JSON.stringify({ triggerType, triggerConfig: triggerValidation.normalizedConfig, initialStatus: "paused", executionEnabled: false })),
       ]);
-      return json({ automation: { id: automationId, name, description, triggerType, status: "paused" } }, 201, requestId);
+      return json({ automation: { id: automationId, name, description, triggerType, triggerConfig: triggerValidation.normalizedConfig, status: "paused", executionEnabled: false } }, 201, requestId);
     }
 
     const automationMatch = url.pathname.match(/^\/api\/automations\/([^/]+)$/);
