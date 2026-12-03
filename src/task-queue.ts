@@ -164,9 +164,12 @@ export async function startClaimedTask(
       .bind(now, organizationId, organizationId, leaseToken, organizationId, leaseToken),
     db.prepare(`INSERT INTO task_events
       (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status)
-      SELECT ?, organization_id, id, 'system', ?, 'task.started', 'leased', 'running'
+      SELECT ?, organization_id, id, 'system',
+             (SELECT worker_id FROM task_attempts WHERE organization_id = tasks.organization_id
+               AND task_id = tasks.id AND attempt_number = tasks.attempt_count),
+             'task.started', 'leased', 'running'
       FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running'`)
-      .bind(eventId, leaseToken, organizationId, leaseToken),
+      .bind(eventId, organizationId, leaseToken),
   ]);
   return (results[0]?.results?.length ?? 0) === 1;
 }
