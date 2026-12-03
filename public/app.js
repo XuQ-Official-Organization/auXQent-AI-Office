@@ -109,6 +109,22 @@ function renderRecords(items, label) {
       revoke.textContent = "Revoke";
       row.append(revoke);
     }
+    if (activeView === "providers" && item.id && currentMember?.role === "owner") {
+      const addModel = document.createElement("button");
+      addModel.type = "button";
+      addModel.className = "record-action";
+      addModel.dataset.providerModels = item.id;
+      addModel.textContent = "Add model";
+      row.append(addModel);
+    }
+    if (activeView === "mcp" && item.id && currentMember?.role === "owner") {
+      const addTool = document.createElement("button");
+      addTool.type = "button";
+      addTool.className = "record-action";
+      addTool.dataset.mcpTools = item.id;
+      addTool.textContent = "Add tool";
+      row.append(addTool);
+    }
     if (activeView === "workforce" && item.id && ["owner", "admin"].includes(currentMember?.role)) {
       const instructions = document.createElement("button");
       instructions.type = "button";
@@ -200,6 +216,8 @@ async function openView(viewName) {
   $("new-project-button").hidden = viewName !== "projects";
   $("new-invitation-button").hidden = viewName !== "administration" || !["owner", "admin"].includes(currentMember?.role);
   $("new-incident-button").hidden = viewName !== "incidents" || !["owner", "admin"].includes(currentMember?.role);
+  $("new-provider-button").hidden = viewName !== "providers" || currentMember?.role !== "owner";
+  $("new-mcp-server-button").hidden = viewName !== "mcp" || currentMember?.role !== "owner";
   $("new-knowledge-button").hidden = viewName !== "knowledge";
   const canCreateKnowledge = ["owner", "admin", "manager", "member", "agent"].includes(currentMember?.role);
   $("new-decision-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
@@ -428,6 +446,51 @@ $("conversation-message-form").addEventListener("submit", async (event) => {
   } finally {
     submit.disabled = false;
   }
+});
+$("new-provider-button").addEventListener("click", () => {
+  $("provider-form").reset(); $("provider-form-error").textContent = ""; $("provider-dialog").showModal();
+});
+$("close-provider-dialog").addEventListener("click", () => $("provider-dialog").close());
+$("provider-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const submit = $("submit-provider"); submit.disabled = true; $("provider-form-error").textContent = "";
+  try {
+    const response = await fetch("/api/providers", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "accept": "application/json" }, body: JSON.stringify({ providerKey: $("provider-key").value.trim(), displayName: $("provider-display-name").value.trim() }) });
+    const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result?.error?.message || "Provider registration failed.");
+    $("provider-dialog").close(); setNotice("Provider registered disabled", "No credentials were stored and free eligibility remains unverified.", "success"); await openView("providers");
+  } catch (error) { $("provider-form-error").textContent = error.message; } finally { submit.disabled = false; }
+});
+$("close-model-dialog").addEventListener("click", () => $("model-dialog").close());
+$("model-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const submit = $("submit-model"); submit.disabled = true; $("model-form-error").textContent = "";
+  try {
+    const providerId = $("model-provider-id").value;
+    const response = await fetch(`/api/providers/${encodeURIComponent(providerId)}/models`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "accept": "application/json" }, body: JSON.stringify({ modelKey: $("model-key").value.trim(), displayName: $("model-display-name").value.trim(), maxOutputTokens: Number($("model-max-output").value) }) });
+    const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result?.error?.message || "Model registration failed.");
+    $("model-dialog").close(); setNotice("Model registered disabled", "The model is not eligible or enabled for execution.", "success"); await openView("providers");
+  } catch (error) { $("model-form-error").textContent = error.message; } finally { submit.disabled = false; }
+});
+$("new-mcp-server-button").addEventListener("click", () => {
+  $("mcp-server-form").reset(); $("mcp-server-form-error").textContent = ""; $("mcp-server-dialog").showModal();
+});
+$("close-mcp-server-dialog").addEventListener("click", () => $("mcp-server-dialog").close());
+$("mcp-server-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const submit = $("submit-mcp-server"); submit.disabled = true; $("mcp-server-form-error").textContent = "";
+  try {
+    const response = await fetch("/api/mcp/servers", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "accept": "application/json" }, body: JSON.stringify({ name: $("mcp-server-name").value.trim(), endpoint: $("mcp-server-endpoint").value.trim() }) });
+    const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result?.error?.message || "MCP server registration failed.");
+    $("mcp-server-dialog").close(); setNotice("MCP server registered disabled", "No network connection or external execution was initiated.", "success"); await openView("mcp");
+  } catch (error) { $("mcp-server-form-error").textContent = error.message; } finally { submit.disabled = false; }
+});
+$("close-mcp-tool-dialog").addEventListener("click", () => $("mcp-tool-dialog").close());
+$("mcp-tool-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const submit = $("submit-mcp-tool"); submit.disabled = true; $("mcp-tool-form-error").textContent = "";
+  try {
+    const schema = JSON.parse($("mcp-tool-schema").value || "{}");
+    const serverId = $("mcp-tool-server-id").value;
+    const response = await fetch(`/api/mcp/servers/${encodeURIComponent(serverId)}/tools`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "accept": "application/json" }, body: JSON.stringify({ toolKey: $("mcp-tool-key").value.trim(), displayName: $("mcp-tool-display-name").value.trim(), schema }) });
+    const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result?.error?.message || "MCP tool registration failed.");
+    $("mcp-tool-dialog").close(); setNotice("MCP tool registered disabled", "Tool execution remains disabled and approval-required.", "success"); await openView("mcp");
+  } catch (error) { $("mcp-tool-form-error").textContent = error.message; } finally { submit.disabled = false; }
 });
 $("new-incident-button").addEventListener("click", () => {
   $("incident-form").reset();
@@ -785,6 +848,19 @@ $("data-list").addEventListener("click", async (event) => {
     try { await loadConversationMessages(); }
     catch (error) { $("conversation-messages").textContent = error.message; }
     return;
+  }
+  const providerButton = event.target.closest("button[data-provider-models]");
+  if (providerButton) {
+    $("model-form").reset(); $("model-form-error").textContent = "";
+    $("model-provider-id").value = providerButton.dataset.providerModels || "";
+    $("model-dialog").showModal(); $("model-key").focus(); return;
+  }
+  const mcpToolsButton = event.target.closest("button[data-mcp-tools]");
+  if (mcpToolsButton) {
+    $("mcp-tool-form").reset(); $("mcp-tool-form-error").textContent = "";
+    $("mcp-tool-server-id").value = mcpToolsButton.dataset.mcpTools || "";
+    $("mcp-tool-schema").value = "{}";
+    $("mcp-tool-dialog").showModal(); $("mcp-tool-key").focus(); return;
   }
   const incidentAction = event.target.closest("button[data-incident-status]");
   if (incidentAction) {
