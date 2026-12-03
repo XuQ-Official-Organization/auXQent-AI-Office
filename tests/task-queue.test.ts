@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { claimNextTask, type TaskQueueDatabase } from "../src/task-queue";
+import { claimNextTask, completeClaimedTask, heartbeatTaskLease, startClaimedTask, type TaskQueueDatabase } from "../src/task-queue";
 
 describe("atomic D1 task claiming", () => {
   it("leases only dependency-ready queued work and records attempt plus event in one batch", async () => {
@@ -59,4 +59,36 @@ describe("atomic D1 task claiming", () => {
     await expect(claimNextTask(db, "org-1", "worker-1", "2026-12-03T10:00:00.000Z", 5)).rejects.toThrow("lease time");
     expect(batch).not.toHaveBeenCalled();
   });
+  it("heartbeats and starts only a live lease token", async () => {
+    const statements: string[] = [];
+    const db: TaskQueueDatabase = {
+      prepare(sql) {
+        return { bind() { statements.push(sql); return this; } };
+      },
+      batch: vi.fn(async () => [{ results: [{ id: "task-1" }] }, { meta: { changes: 1 } }, { meta: { changes: 1 } }]),
+    };
+    await expect(heartbeatTaskLease(db, "org-1", "lease-token-1", "2026-12-03T10:00:00.000Z")).resolves.toBe(true);
+    await expect(startClaimedTask(db, "org-1", "lease-token-1", "2026-12-03T10:00:01.000Z")).resolves.toBe(true);
+    expect(statements[0]).toContain("lease_expires_at > ?");
+    expect(statements[1]).toContain("status IN ('leased','running')");
+    expect(statements[2]).toContain("status = 'leased'");
+    expect(statements[3]).toContain("task.started");
+  });
+
+  it("completes the attempt and task only under the same unexpired lease", async () => {
+    const statements: string[] = [];
+    const db: TaskQueueDatabase = {
+      prepare(sql) {
+        return { bind() { statements.push(sql); return this; } };
+      },
+      batch: vi.fn(async () => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { results: [{ id: "task-1" }] }]),
+    };
+    await expect(completeClaimedTask(db, "org-1", "lease-token-1", "Completed", "2026-12-03T10:02:00.000Z")).resolves.toBe(true);
+    expect(statements).toHaveLength(3);
+    expect(statements[0]).toContain("task.succeeded");
+    expect(statements[1]).toContain("UPDATE task_attempts");
+    expect(statements[2]).toContain("lease_expires_at > ?");
+    expect(statements[2]).toContain("lease_owner = NULL");
+  });
+
 });
