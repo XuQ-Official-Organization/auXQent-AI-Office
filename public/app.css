@@ -25,3 +25,21 @@
 #central-plan-records .record-row{align-items:flex-start}
 #central-plan-records .record-actions{max-width:230px;justify-content:flex-end}
 @media(max-width:680px){.form-row{grid-template-columns:1fr}#central-plan-records .record-row{flex-direction:column}#central-plan-records .record-actions{max-width:none;justify-content:flex-start}}
+
+
+/* O2San-inspired office floor: original aûXQént styling, responsive and data-backed. */
+.office-scene{position:relative;min-height:310px;padding:22px 18px 20px;border:1px solid #34364b;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 38%,#302b4b 0,#1a2030 48%,#121824 100%)}
+.office-scene:before{content:"";position:absolute;inset:0;opacity:.24;background-image:linear-gradient(#8f82c0 1px,transparent 1px),linear-gradient(90deg,#8f82c0 1px,transparent 1px);background-size:34px 34px;transform:perspective(430px) rotateX(56deg) scale(1.45);transform-origin:50% 100%;pointer-events:none}
+.office-brain{position:relative;z-index:1;width:min(250px,90%);margin:0 auto 26px;padding:14px;border:1px solid #8b79c5;border-radius:14px;text-align:center;background:linear-gradient(145deg,#3a3158,#211f36);box-shadow:0 12px 30px #090b1599,0 0 26px #a995f433}
+.brain-orbit{display:grid;place-items:center;width:34px;height:34px;margin:0 auto 7px;border:1px solid #b9a6ff;border-radius:50%;color:#d5caff;font-size:21px;box-shadow:0 0 18px #a995f455}
+.office-brain strong,.office-brain small{display:block}.office-brain strong{font-size:10px;letter-spacing:.16em}.office-brain small{margin:5px 0 9px;color:#c1b9d9;font-size:9px}
+.office-team-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.office-desk{min-width:0;display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 8px 10px;border:1px solid #3c465b;border-radius:10px;background:linear-gradient(155deg,#273247,#192231);box-shadow:0 8px 0 #101722,0 12px 18px #080b1299;text-align:center}
+.office-agent-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(145deg,#c6b7ff,#7666bf);color:#1b1830;font-weight:800;font-size:14px}
+.office-desk strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.office-desk small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:9px}
+.office-agent-status{color:#9fe0bf;font-size:9px;text-transform:capitalize}
+.office-empty{grid-column:1/-1;padding:24px 10px;text-align:center;color:#c2cada;font-size:11px}
+.office-more{grid-column:1/-1;justify-self:center;border:1px dashed #6e6594;border-radius:8px;padding:8px 12px;background:#242139;color:#d7ceff;font:inherit;font-size:10px}
+.office-shortcuts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+@media(max-width:760px){.office-team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.office-scene{padding:16px 12px}.office-desk{padding:10px 6px}.office-shortcuts .record-action{flex:1 1 calc(50% - 8px);min-height:38px}}
