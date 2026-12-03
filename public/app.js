@@ -1,6 +1,7 @@
 const sectionConfig = {
   overview: { title: "Overview", subtitle: "One coordinated office for people, agents, knowledge, and work." },
   workforce: { title: "AI Workforce", subtitle: "Specialized agents, responsibilities, and operating status.", endpoint: "/api/agents", label: "Agents" },
+  "central-agent": { title: "Central Agent", subtitle: "Prepare, validate, and submit coordinated work plans for owner approval." },
   offices: { title: "AI Offices", subtitle: "Departments, office rooms, and assigned agents.", endpoint: "/api/offices", label: "Departments and rooms" },
   projects: { title: "Projects", subtitle: "Organization projects and their current status.", endpoint: "/api/projects", label: "Projects" },
   tasks: { title: "Task Engine", subtitle: "Work intake, delegation, execution, and recovery.", endpoint: "/api/tasks", label: "Tasks" },
@@ -50,6 +51,164 @@ async function api(path) {
     throw failure;
   }
   return body;
+}
+
+async function apiRequest(path, method, payload) {
+  const response = await fetch(path, {
+    method,
+    headers: {
+      "accept": "application/json",
+      ...(payload === undefined ? {} : { "content-type": "application/json" })
+    },
+    credentials: "same-origin",
+    cache: "no-store",
+    ...(payload === undefined ? {} : { body: JSON.stringify(payload) })
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const failure = new Error(body?.error?.message || `Request failed (${response.status})`);
+    failure.code = body?.error?.code || "REQUEST_FAILED";
+    throw failure;
+  }
+  return body;
+}
+
+let centralPlanTasks = [];
+let centralActiveAgents = [];
+
+function renderCentralPlanTasks() {
+  const list = $("central-plan-task-list");
+  list.replaceChildren();
+  if (!centralPlanTasks.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    const strong = document.createElement("strong");
+    strong.textContent = "No tasks added yet";
+    const p = document.createElement("p");
+    p.textContent = "Add one or more tasks to build a draft plan.";
+    empty.append(strong, p);
+    list.append(empty);
+    return;
+  }
+  for (const task of centralPlanTasks) {
+    const row = document.createElement("article");
+    row.className = "record-row";
+    const detail = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = task.title;
+    const meta = document.createElement("small");
+    meta.textContent = `${task.id} · Priority ${task.priority}${task.assignedAgentId ? " · Assigned" : " · Unassigned"}`;
+    const description = document.createElement("p");
+    description.textContent = task.description || "No additional description.";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "button button-quiet";
+    remove.textContent = "Remove";
+    remove.addEventListener("click", () => {
+      centralPlanTasks = centralPlanTasks.filter(item => item.id !== task.id);
+      centralPlanTasks.forEach(item => {
+        item.dependsOn = item.dependsOn.filter(id => id !== task.id);
+      });
+      renderCentralPlanTasks();
+    });
+    detail.append(title, meta, description);
+    row.append(detail, remove);
+    list.append(row);
+  }
+}
+
+async function loadCentralAgent() {
+  const [agents, plans] = await Promise.all([api("/api/agents"), api("/api/central-agent/plans")]);
+  centralActiveAgents = (agents.items || []).filter(agent => agent.status === "active");
+  const select = $("central-task-agent");
+  const selected = select.value;
+  select.replaceChildren();
+  const unassigned = document.createElement("option");
+  unassigned.value = "";
+  unassigned.textContent = "Unassigned";
+  select.append(unassigned);
+  for (const agent of centralActiveAgents) {
+    const option = document.createElement("option");
+    option.value = agent.id;
+    option.textContent = agent.name;
+    select.append(option);
+  }
+  if (centralActiveAgents.some(agent => agent.id === selected)) select.value = selected;
+  renderCentralPlans(plans.items || []);
+}
+
+function renderCentralPlans(plans) {
+  const list = $("central-plan-records");
+  list.replaceChildren();
+  if (!plans.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    const strong = document.createElement("strong");
+    strong.textContent = "No saved plans";
+    const p = document.createElement("p");
+    p.textContent = "Validated plans will appear here as drafts. Nothing runs automatically.";
+    empty.append(strong, p);
+    list.append(empty);
+    return;
+  }
+  for (const plan of plans) {
+    const row = document.createElement("article");
+    row.className = "record-row";
+    const detail = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = plan.goal;
+    const meta = document.createElement("small");
+    meta.textContent = `${plan.status.replaceAll("_", " ")} · Revision ${plan.revision} · ${plan.createdAt || ""}`;
+    detail.append(title, meta);
+    const actions = document.createElement("div");
+    actions.className = "record-actions";
+    const view = document.createElement("button");
+    view.type = "button";
+    view.className = "button button-quiet";
+    view.textContent = "Details";
+    view.addEventListener("click", async () => {
+      try {
+        const result = await api(`/api/central-agent/plans/${encodeURIComponent(plan.id)}`);
+        const detailText = (result.plan.tasks || []).map(task => `${task.title} [${task.id}]`).join(" · ");
+        setNotice("Plan details", detailText || "No tasks in this plan.", "success");
+      } catch (error) { setNotice("Could not load plan", error.message, "error"); }
+    });
+    actions.append(view);
+    if (plan.status === "draft") {
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "button button-quiet";
+      approve.textContent = "Request owner approval";
+      approve.addEventListener("click", async () => {
+        approve.disabled = true;
+        try {
+          await apiRequest("/api/approvals", "POST", {
+            actionType: "central_agent.plan.execute",
+            targetType: "central_agent_plan",
+            targetId: plan.id,
+            summary: `Review Central Agent plan: ${plan.goal.slice(0, 360)}`
+          });
+          setNotice("Approval requested", "The plan is pending an owner decision. It has not been executed.", "success");
+          await loadCentralAgent();
+        } catch (error) { setNotice("Approval request failed", error.message, "error"); approve.disabled = false; }
+      });
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "button button-quiet";
+      cancel.textContent = "Cancel draft";
+      cancel.addEventListener("click", async () => {
+        cancel.disabled = true;
+        try {
+          await apiRequest(`/api/central-agent/plans/${encodeURIComponent(plan.id)}`, "DELETE");
+          setNotice("Draft cancelled", "The plan was cancelled and retained in the audit history.", "success");
+          await loadCentralAgent();
+        } catch (error) { setNotice("Cancellation failed", error.message, "error"); cancel.disabled = false; }
+      });
+      actions.append(approve, cancel);
+    }
+    row.append(detail, actions);
+    list.append(row);
+  }
 }
 
 function renderRecords(items, label) {
@@ -295,9 +454,18 @@ async function openView(viewName) {
   $("new-lesson-button").hidden = viewName !== "knowledge" || !canCreateKnowledge;
   $("knowledge-search-form").hidden = viewName !== "knowledge";
   $("new-task-button").hidden = viewName !== "tasks";
+  const centralNav = document.querySelector('.nav-item[data-view="central-agent"]');
+  if (centralNav) centralNav.hidden = !["owner", "admin", "manager", "member"].includes(currentMember?.role);
   for (const restrictedView of ["security", "providers", "mcp", "incidents"]) {
     const nav = document.querySelector(`.nav-item[data-view="${restrictedView}"]`);
     if (nav) nav.hidden = !["owner", "admin"].includes(currentMember?.role);
+  }
+
+  if (viewName === "central-agent") {
+    $("central-agent-view").classList.add("active");
+    try { await loadCentralAgent(); }
+    catch (error) { setNotice("Central Agent unavailable", error.message, "error"); }
+    return;
   }
 
   if (viewName === "overview") {
