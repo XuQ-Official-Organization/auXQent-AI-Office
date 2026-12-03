@@ -435,6 +435,34 @@ describe("HTTP API boundary", () => {
     expect(statements[0]!.values).toContain("owner");
   });
 
+  it("filters project conversations from non-members in the conversation list", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
+    let captured: { sql: string; values: unknown[] } | undefined;
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { captured = { sql, values }; return query; },
+          async first() { return null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/conversations"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(captured?.sql).toContain("project_members");
+    expect(captured?.sql).toContain("conversation_participants");
+    expect(captured?.values).toContain("member");
+    expect(captured?.values).toContain("member-1");
+  });
+
   it("does not expose an authenticated tenant endpoint without a member session", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
