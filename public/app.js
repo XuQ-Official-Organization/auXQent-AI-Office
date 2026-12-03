@@ -446,6 +446,44 @@ async function refreshUnreadNotificationCount() {
     badge.hidden = true;
   }
 }
+function renderOfficeTeam(agents) {
+  const grid = $("office-team-grid");
+  if (!grid) return;
+  grid.replaceChildren();
+  const team = Array.isArray(agents) ? agents : [];
+  if (!team.length) {
+    const empty = document.createElement("div");
+    empty.className = "office-empty";
+    empty.textContent = "Your office is ready. Add your first agent from AI Workforce.";
+    grid.append(empty);
+    return;
+  }
+  for (const agent of team.slice(0, 8)) {
+    const card = document.createElement("article");
+    card.className = "office-desk";
+    const avatar = document.createElement("span");
+    avatar.className = "office-agent-avatar";
+    avatar.textContent = String(agent.name || "A").trim().charAt(0).toUpperCase();
+    const name = document.createElement("strong");
+    name.textContent = agent.name || "Unnamed agent";
+    const role = document.createElement("small");
+    role.textContent = agent.role || agent.purpose || "AI team member";
+    const status = document.createElement("span");
+    status.className = "office-agent-status";
+    status.textContent = agent.status || "registered";
+    card.append(avatar, name, role, status);
+    grid.append(card);
+  }
+  if (team.length > 8) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "office-more";
+    more.dataset.officeGo = "workforce";
+    more.textContent = `+ ${team.length - 8} more agents`;
+    grid.append(more);
+  }
+}
+
 async function loadOverview() {
   const [agents, projects, tasks, approvals] = await Promise.all([
     api("/api/agents"), api("/api/projects"), api("/api/tasks"), api("/api/approvals")
@@ -454,12 +492,18 @@ async function loadOverview() {
   $("metric-projects").textContent = projects.items.filter((x) => x.status === "active").length;
   $("metric-tasks").textContent = tasks.items.filter((x) => !["succeeded", "failed", "cancelled", "expired"].includes(x.status)).length;
   $("metric-approvals").textContent = approvals.items.filter((x) => x.status === "pending").length;
+  renderOfficeTeam(agents.items || []);
 }
 
 async function openView(viewName) {
   activeView = viewName;
   const config = sectionConfig[viewName] || sectionConfig.overview;
-  document.querySelectorAll(".nav-item").forEach((button) => {
+  document.addEventListener("click", (event) => {
+  const shortcut = event.target.closest("[data-office-go]");
+  if (shortcut?.dataset.officeGo) openView(shortcut.dataset.officeGo);
+});
+
+document.querySelectorAll(".nav-item").forEach((button) => {
     button.classList.toggle("active", button.dataset.view === viewName);
   });
   document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
