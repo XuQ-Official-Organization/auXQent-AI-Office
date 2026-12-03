@@ -243,7 +243,7 @@ export async function failClaimedTask(
       SELECT ?, t.organization_id, t.id, 'system',
         (SELECT worker_id FROM task_attempts WHERE organization_id = t.organization_id
           AND task_id = t.id AND attempt_number = t.attempt_count),
-        'task.failed_attempt', 'running',
+        'task.failed_attempt', t.status,
         CASE WHEN t.attempt_count < t.max_attempts THEN 'retry_wait' ELSE 'failed' END, ?
       FROM tasks t WHERE t.organization_id = ? AND t.lease_owner = ?
         AND t.status IN ('leased','running') AND t.lease_expires_at > ?`)
@@ -283,7 +283,6 @@ export async function promoteDueRetries(
       !Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("Retry promotion input is invalid.");
   }
-  const eventId = crypto.randomUUID();
   const results = await db.batch([
     db.prepare(`INSERT INTO task_events
       (id, organization_id, task_id, actor_type, event_type, from_status, to_status, reason)
@@ -299,7 +298,6 @@ export async function promoteDueRetries(
       AND organization_id = ? AND status = 'retry_wait'`)
       .bind(now, organizationId, now, limit, organizationId),
   ]);
-  void eventId;
   return results[1]?.meta?.changes ?? 0;
 }
 
