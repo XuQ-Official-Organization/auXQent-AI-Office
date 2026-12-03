@@ -755,6 +755,7 @@ describe("HTTP API boundary", () => {
     const database = {
       prepare(sql: string) {
         const query = {
+          sql,
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
           async first() {
             if (sql.includes("api_rate_limits")) return { requestCount: 1 };
