@@ -1139,13 +1139,15 @@ $("data-list").addEventListener("click", async (event) => {
     $("task-dependency-error").textContent = "";
     $("task-artifact-list").textContent = "Loading artifacts…";
     $("task-event-list").textContent = "Loading task history…";
+    $("task-attempt-list").textContent = "Loading attempts…";
     $("task-detail-title").textContent = "Task details";
     $("task-detail-dialog").showModal();
     try {
-      const [artifacts, events, dependencies] = await Promise.all([
+      const [artifacts, events, dependencies, attempts] = await Promise.all([
         api(`/api/tasks/${encodeURIComponent(taskId)}/artifacts`),
         api(`/api/tasks/${encodeURIComponent(taskId)}/events`),
-        api(`/api/tasks/${encodeURIComponent(taskId)}/dependencies`)
+        api(`/api/tasks/${encodeURIComponent(taskId)}/dependencies`),
+        api(`/api/tasks/${encodeURIComponent(taskId)}/attempts`)
       ]);
       $("task-artifact-list").replaceChildren();
       for (const item of artifacts.items || []) {
@@ -1177,6 +1179,16 @@ $("data-list").addEventListener("click", async (event) => {
         detail.append(title, meta); row.append(detail); $("task-event-list").append(row);
       }
       if (!events.items?.length) $("task-event-list").textContent = "No task events recorded.";
+      $("task-attempt-list").replaceChildren();
+      for (const item of attempts.attempts || []) {
+        const row = document.createElement("article"); row.className = "record-row";
+        const detail = document.createElement("div");
+        const title = document.createElement("strong"); title.textContent = `Attempt ${item.attemptNumber} · ${item.status}`;
+        const meta = document.createElement("small");
+        meta.textContent = [item.workerId ? `Worker: ${item.workerId}` : "", item.startedAt, item.finishedAt, item.errorCode, item.errorMessage].filter(Boolean).join(" · ");
+        detail.append(title, meta); row.append(detail); $("task-attempt-list").append(row);
+      }
+      if (!attempts.attempts?.length) $("task-attempt-list").textContent = "No execution attempts recorded. Draft tasks have not been run.";
     } catch (error) {
       $("task-artifact-list").textContent = error.message;
       $("task-event-list").textContent = error.message;
