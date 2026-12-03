@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canSpendQuota, isLeaseExpired, retryDelayMs, validateTaskPlan } from "../src/orchestration";
+import { canSpendQuota, isLeaseExpired, retryDelayMs, validateAutomationTrigger, validateTaskPlan } from "../src/orchestration";
 
 describe("task orchestration primitives", () => {
   it("orders tasks after all dependencies", () => {
@@ -43,5 +43,28 @@ describe("task orchestration primitives", () => {
     expect(canSpendQuota(9, 2, 10)).toBe(false);
     expect(canSpendQuota(0, 1, 0)).toBe(false);
     expect(canSpendQuota(-1, 1, 10)).toBe(false);
+  });
+});
+
+describe("automation trigger validation", () => {
+  it("accepts bounded interval schedules and normalizes their configuration", () => {
+    expect(validateAutomationTrigger("schedule", { intervalMinutes: 15 })).toEqual({
+      valid: true, normalizedConfig: { intervalMinutes: 15 },
+    });
+    expect(validateAutomationTrigger("schedule", { intervalMinutes: 10_080 }).valid).toBe(true);
+  });
+
+  it("rejects intervals outside safe bounds and unknown schedule fields", () => {
+    expect(validateAutomationTrigger("schedule", { intervalMinutes: 1 }).valid).toBe(false);
+    expect(validateAutomationTrigger("schedule", { intervalMinutes: 10_081 }).valid).toBe(false);
+    expect(validateAutomationTrigger("schedule", { intervalMinutes: 30, timezone: "local" }).valid).toBe(false);
+    expect(validateAutomationTrigger("schedule", {}).valid).toBe(false);
+  });
+
+  it("keeps manual and event triggers configuration-free", () => {
+    expect(validateAutomationTrigger("manual", {}).valid).toBe(true);
+    expect(validateAutomationTrigger("event", {}).valid).toBe(true);
+    expect(validateAutomationTrigger("event", { event: "task.created" }).valid).toBe(false);
+    expect(validateAutomationTrigger("unknown", {}).valid).toBe(false);
   });
 });
