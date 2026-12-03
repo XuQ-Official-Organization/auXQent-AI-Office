@@ -157,6 +157,7 @@ function renderRecords(items, label) {
       capabilities.dataset.agentCapabilities = item.id; capabilities.textContent = "Capabilities"; row.append(capabilities);
     }
 
+    if (activeView === "workforce" && item.id && ["owner", "admin"].includes(currentMember?.role)) {
       const instructions = document.createElement("button");
       instructions.type = "button";
       instructions.className = "record-action";
