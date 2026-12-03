@@ -94,6 +94,7 @@ export async function runTaskExecutionTick(
   workerId: string,
   now = new Date().toISOString(),
   maxTasks = 5,
+  clock: () => string = () => new Date().toISOString(),
 ): Promise<TaskExecutionTickResult> {
   if (!organizationId || organizationId.length > 128 || !workerId || workerId.length > 128 ||
       !Number.isFinite(Date.parse(now)) || !Number.isInteger(maxTasks) || maxTasks < 1 || maxTasks > 10) {
@@ -103,19 +104,20 @@ export async function runTaskExecutionTick(
   const result: TaskExecutionTickResult = { claimed: 0, completed: 0, failed: 0, leaseLost: 0 };
 
   for (let index = 0; index < maxTasks; index += 1) {
-    const task = await claimNextTask(queue, organizationId, workerId, now, 60);
+    const claimTime = clock();
+    const task = await claimNextTask(queue, organizationId, workerId, claimTime, 60);
     if (!task) break;
     result.claimed += 1;
 
-    const started = await startClaimedTask(queue, organizationId, task.leaseToken, now);
+    const started = await startClaimedTask(queue, organizationId, task.leaseToken, clock());
     if (!started) {
       result.leaseLost += 1;
       continue;
     }
 
     try {
-      const summary = await executeArtifactAction(database, task, now);
-      const completed = await completeClaimedTask(queue, organizationId, task.leaseToken, summary, now);
+      const summary = await executeArtifactAction(database, task, clock());
+      const completed = await completeClaimedTask(queue, organizationId, task.leaseToken, summary, clock());
       if (!completed) {
         result.leaseLost += 1;
         continue;
@@ -127,7 +129,7 @@ export async function runTaskExecutionTick(
       const failed = await failClaimedTask(
         queue, organizationId, task.leaseToken, code,
         "The typed task action could not be completed.",
-        now, 30,
+        clock(), 30,
       );
       if (failed) result.failed += 1;
       else result.leaseLost += 1;
