@@ -4,6 +4,7 @@ import { evaluatePolicy, approvalGatedActions } from "./policy";
 import { validateAutomationTrigger, validateCentralAgentPlan } from "./orchestration";
 import { consumeMemberWriteLimit } from "./rate-limit";
 import { recoverExpiredTaskLeases, promoteDueRetries, type TaskQueueDatabase } from "./task-queue";
+import { scheduleDueAutomations, type AutomationSchedulerDatabase } from "./automation-scheduler";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -3089,34 +3090,46 @@ export default {
     }
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if (env.TASK_MAINTENANCE_ENABLED !== "true") return;
+    const taskMaintenanceEnabled = env.TASK_MAINTENANCE_ENABLED === "true";
+    const automationSchedulerEnabled = env.AUTOMATION_SCHEDULER_ENABLED === "true";
+    if (!taskMaintenanceEnabled && !automationSchedulerEnabled) return;
     ctx.waitUntil((async () => {
-      try {
-      const organizations = await env.DB.prepare(
-        "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 50"
-      ).all<{ id: string }>();
-      const db = env.DB as unknown as TaskQueueDatabase;
-      let recovered = 0;
-      let promoted = 0;
-      let failures = 0;
-      for (const organization of organizations.results || []) {
+      if (taskMaintenanceEnabled) {
         try {
-          recovered += await recoverExpiredTaskLeases(db, organization.id);
-          promoted += await promoteDueRetries(db, organization.id);
-        } catch {
-          failures += 1;
+          const organizations = await env.DB.prepare(
+            "SELECT id FROM organizations WHERE status = 'active' ORDER BY id LIMIT 50"
+          ).all<{ id: string }>();
+          const db = env.DB as unknown as TaskQueueDatabase;
+          let recovered = 0;
+          let promoted = 0;
+          let failures = 0;
+          for (const organization of organizations.results || []) {
+            try {
+              recovered += await recoverExpiredTaskLeases(db, organization.id);
+              promoted += await promoteDueRetries(db, organization.id);
+            } catch {
+              failures += 1;
+            }
+          }
+          console.log(JSON.stringify({
+            event: "task_queue_maintenance",
+            organizationsChecked: organizations.results?.length || 0,
+            leasesRecovered: recovered,
+            retriesPromoted: promoted,
+            organizationFailures: failures,
+          }));
+        } catch (cause) {
+          console.error(JSON.stringify({ event: "task_queue_maintenance_error", errorName: cause instanceof Error ? cause.name : "UnknownError" }));
         }
       }
-      console.log(JSON.stringify({
-        event: "task_queue_maintenance",
-        organizationsChecked: organizations.results?.length || 0,
-        leasesRecovered: recovered,
-        retriesPromoted: promoted,
-        organizationFailures: failures,
-      }));
-      } catch (cause) {
-        console.error(JSON.stringify({ event: "task_queue_maintenance_error", errorName: cause instanceof Error ? cause.name : "UnknownError" }));
+      if (automationSchedulerEnabled) {
+        try {
+          const result = await scheduleDueAutomations(env.DB as unknown as AutomationSchedulerDatabase);
+          console.log(JSON.stringify({ event: "automation_schedule_tick", ...result, executionEnabled: false }));
+        } catch (cause) {
+          console.error(JSON.stringify({ event: "automation_schedule_error", errorName: cause instanceof Error ? cause.name : "UnknownError" }));
+        }
       }
     })());
-  },
+  }
 };
