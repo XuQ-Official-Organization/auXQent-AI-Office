@@ -628,6 +628,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         "SELECT id FROM projects WHERE id = ? AND organization_id = ?"
       ).bind(projectId, member.organizationId).first<{ id: string }>();
       if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       const result = await env.DB.prepare(
         `SELECT id, project_id AS projectId, title, description, status, due_at AS dueAt,
                 completed_at AS completedAt, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
@@ -662,6 +663,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
       const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
       if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       const id = crypto.randomUUID();
       await env.DB.batch([
         env.DB.prepare("INSERT INTO project_milestones (id, organization_id, project_id, title, description, due_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, member.organizationId, projectId, title, description, dueAt, member.id),
@@ -691,6 +693,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       const milestoneId = milestoneUpdateMatch[2]!;
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "project.update" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       const result = await env.DB.batch([
         env.DB.prepare(`UPDATE project_milestones SET status = ?,
           completed_at = CASE WHEN ? = 'completed' THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE NULL END,
@@ -712,6 +715,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
       const project = await env.DB.prepare("SELECT id FROM projects WHERE id = ? AND organization_id = ?").bind(projectId, member.organizationId).first<{ id: string }>();
       if (!project) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       const result = await env.DB.prepare(
         `SELECT pm.member_id AS memberId, m.email, m.display_name AS displayName, pm.role, pm.created_at AS joinedAt
            FROM project_members pm JOIN members m ON m.id = pm.member_id
@@ -1676,6 +1680,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         "SELECT id, name, description, status, revision FROM projects WHERE id = ? AND organization_id = ?"
       ).bind(projectId, member.organizationId).first<{ id: string; name: string; description: string | null; status: string; revision: number }>();
       if (!existing) return error("PROJECT_NOT_FOUND", "The project was not found in this organization.", 404, requestId);
+      if (!(await projectAccessAllowed(env, member.organizationId, projectId, member))) return error("PROJECT_ACCESS_DENIED", "You do not have access to this project.", 403, requestId);
       if (existing.revision !== expectedRevision) {
         return error("PROJECT_VERSION_CONFLICT", "The project changed since you opened it. Reload before editing.", 409, requestId);
       }
