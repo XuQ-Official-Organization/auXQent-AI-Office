@@ -8,6 +8,7 @@
   <title>XûQ Nexus · AI Office</title>
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
+  <script type="module" src="/office-3d.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -96,7 +97,8 @@
         <div class="content-grid">
           <article class="panel panel-large">
             <div class="panel-heading"><div><p class="eyebrow">YOUR AI OFFICE</p><h2>Office floor</h2></div><span class="subtle-label">Live registered workforce</span></div>
-            <div class="office-scene" aria-label="AI office floor with a shared Brain and agent desks">
+            <div class="office-scene" aria-label="Interactive 3D AI office. Drag to rotate and use pinch or wheel to zoom.">
+              <div id="office-3d-host" class="office-3d-host" aria-hidden="true"></div>
               <div class="office-brain"><span class="brain-orbit">✳</span><strong>SHARED BRAIN</strong><small>Knowledge · Rules · Decisions</small><button class="record-action" type="button" data-office-go="knowledge">Open Brain</button></div>
               <div class="office-team-grid" id="office-team-grid" aria-live="polite"><div class="office-empty">Loading your team…</div></div>
             </div>
