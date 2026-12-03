@@ -1007,6 +1007,32 @@ $("data-list").addEventListener("click", async (event) => {
     } catch (error) { setNotice("Participant removal failed", error.message, "error"); removeParticipant.disabled = false; }
     return;
   }
+  const dependencyRemove = event.target.closest("button[data-dependency-remove]");
+  if (dependencyRemove) {
+    const dependencyId = dependencyRemove.dataset.dependencyRemove;
+    const taskId = $("task-detail-id").value;
+    dependencyRemove.disabled = true;
+    try {
+      const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/dependencies/${encodeURIComponent(dependencyId)}`, {
+        method: "DELETE", credentials: "same-origin", headers: { "accept": "application/json" }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Task dependency could not be removed.");
+      const data = await api(`/api/tasks/${encodeURIComponent(taskId)}/dependencies`);
+      $("task-dependency-list").replaceChildren();
+      for (const item of data.items || []) {
+        const row = document.createElement("article"); row.className = "record-row";
+        const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.title;
+        const meta = document.createElement("small"); meta.textContent = `Task ID: ${item.id} · ${item.status}`;
+        detail.append(title, meta); row.append(detail);
+        const remove = document.createElement("button"); remove.type = "button"; remove.className = "record-action reject";
+        remove.dataset.dependencyRemove = item.id; remove.textContent = "Remove"; row.append(remove);
+        $("task-dependency-list").append(row);
+      }
+      if (!data.items?.length) $("task-dependency-list").textContent = "No dependencies recorded.";
+    } catch (error) { setNotice("Dependency removal failed", error.message, "error"); dependencyRemove.disabled = false; }
+    return;
+  }
   const taskDetailButton = event.target.closest("button[data-task-detail]");
   if (taskDetailButton) {
     const taskId = taskDetailButton.dataset.taskDetail;
@@ -1040,7 +1066,12 @@ $("data-list").addEventListener("click", async (event) => {
         const row = document.createElement("article"); row.className = "record-row";
         const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.title;
         const meta = document.createElement("small"); meta.textContent = `Task ID: ${item.id} · ${item.status}`;
-        detail.append(title, meta); row.append(detail); $("task-dependency-list").append(row);
+        detail.append(title, meta); row.append(detail);
+        if (["owner", "admin", "manager", "member"].includes(currentMember?.role)) {
+          const remove = document.createElement("button"); remove.type = "button"; remove.className = "record-action reject";
+          remove.dataset.dependencyRemove = item.id; remove.textContent = "Remove"; row.append(remove);
+        }
+        $("task-dependency-list").append(row);
       }
       if (!dependencies.items?.length) $("task-dependency-list").textContent = "No dependencies recorded.";
       $("task-event-list").replaceChildren();
