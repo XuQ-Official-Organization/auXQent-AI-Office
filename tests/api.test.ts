@@ -1371,7 +1371,10 @@ describe("HTTP API boundary", () => {
     const storedPlan = {
       goal: "Prepare the weekly report",
       tasks: [
-        { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" },
+        { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics",
+          action: { actionType: "artifact.create_text", payload: {
+            name: "Weekly metrics", content: "Verified internal report.", artifactType: "text",
+          } } },
         { id: "summarize", title: "Summarize findings", description: "Prepare a concise summary.", dependsOn: ["collect"], priority: 2, assignedAgentId: "agent-analytics" },
       ],
     };
