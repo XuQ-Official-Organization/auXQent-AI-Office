@@ -473,6 +473,95 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
   }
 
   try {
+    const centralPlanMatch = url.pathname.match(/^\/api\/central-agent\/plans\/([^/]+)$/);
+    if (centralPlanMatch && request.method === "GET") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
+      if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
+      const planId = decodeURIComponent(centralPlanMatch[1]!);
+      if (!planId || planId.length > 128) return error("INVALID_PLAN_ID", "The plan identifier is invalid.", 400, requestId);
+      const plan = await env.DB.prepare(
+        `SELECT id, goal, plan_json AS planJson, dispatch_order_json AS dispatchOrderJson,
+                status, revision, created_by AS createdBy,
+                created_at AS createdAt, updated_at AS updatedAt
+           FROM central_agent_plans
+          WHERE id = ? AND organization_id = ?
+            AND (? IN ('owner','admin') OR created_by = ?)`
+      ).bind(planId, member.organizationId, member.role, member.id)
+        .first<{ id: string; goal: string; planJson: string; dispatchOrderJson: string; status: string; revision: number; createdBy: string; createdAt: string; updatedAt: string }>();
+      if (!plan) return error("PLAN_NOT_FOUND", "The Central Agent plan was not found.", 404, requestId);
+      let parsedPlan: unknown;
+      let dispatchOrder: unknown;
+      try {
+        parsedPlan = JSON.parse(plan.planJson);
+        dispatchOrder = JSON.parse(plan.dispatchOrderJson);
+      } catch {
+        return error("PLAN_DATA_INVALID", "The stored plan data could not be read safely.", 500, requestId);
+      }
+      return json({ plan: { id: plan.id, goal: plan.goal, ...((parsedPlan && typeof parsedPlan === "object") ? parsedPlan : {}),
+        dispatchOrder, status: plan.status, revision: plan.revision,
+        createdAt: plan.createdAt, updatedAt: plan.updatedAt }, executionEnabled: false }, 200, requestId);
+    }
+
+    if (centralPlanMatch && request.method === "PATCH") {
+      const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.update" });
+      if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
+      const planId = decodeURIComponent(centralPlanMatch[1]!);
+      if (!planId || planId.length > 128) return error("INVALID_PLAN_ID", "The plan identifier is invalid.", 400, requestId);
+      const existing = await env.DB.prepare(
+        "SELECT created_by AS createdBy, status, revision FROM central_agent_plans WHERE id = ? AND organization_id = ?"
+      ).bind(planId, member.organizationId)
+        .first<{ createdBy: string; status: string; revision: number }>();
+      if (!existing) return error("PLAN_NOT_FOUND", "The Central Agent plan was not found.", 404, requestId);
+      if (member.role !== "owner" && member.role !== "admin" && existing.createdBy !== member.id) {
+        return error("PLAN_ACCESS_DENIED", "You cannot edit another member's plan.", 403, requestId);
+      }
+      if (existing.status !== "draft") return error("PLAN_NOT_EDITABLE", "Only draft plans can be edited.", 409, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+        return error("CONTENT_TYPE_REQUIRED", "Send the plan update as application/json.", 415, requestId);
+      }
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) return error("BODY_TOO_LARGE", "The plan update exceeds the 16 KB limit.", 413, requestId);
+      let body: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The plan update must be a JSON object.", 400, requestId);
+        body = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_BODY", "The plan update must contain valid JSON.", 400, requestId);
+      }
+      if (Object.keys(body).some(key => key !== "expectedRevision" && key !== "plan") ||
+          !Number.isInteger(body.expectedRevision) || body.expectedRevision !== existing.revision || body.plan === undefined) {
+        return error("REVISION_CONFLICT", "Provide the current expectedRevision and a replacement plan.", 409, requestId);
+      }
+      const agents = await env.DB.prepare(
+        "SELECT id FROM agents WHERE organization_id = ? AND status = 'active'"
+      ).bind(member.organizationId).all<{ id: string }>();
+      const validation = validateCentralAgentPlan(body.plan, (agents.results || []).map(agent => agent.id));
+      if (!validation.valid || !validation.goal) return json({ valid: false, errors: validation.errors, executionEnabled: false }, 422, requestId);
+      const updated = await env.DB.batch([
+        env.DB.prepare(`UPDATE central_agent_plans
+          SET goal = ?, plan_json = ?, dispatch_order_json = ?, revision = revision + 1,
+              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE id = ? AND organization_id = ? AND status = 'draft' AND revision = ?
+          RETURNING revision`)
+          .bind(validation.goal, JSON.stringify({ goal: validation.goal, tasks: validation.tasks }),
+            JSON.stringify(validation.dispatchOrder), planId, member.organizationId, existing.revision),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+           outcome, correlation_id, metadata_json)
+          SELECT ?, organization_id, 'member', ?, 'central_agent.plan.update', 'central_agent_plan',
+                 id, 'allowed', ?, ?
+            FROM central_agent_plans
+           WHERE id = ? AND organization_id = ? AND revision = ?`)
+          .bind(crypto.randomUUID(), member.id, requestId,
+            JSON.stringify({ expectedRevision: existing.revision, executionEnabled: false }),
+            planId, member.organizationId, existing.revision + 1),
+      ]);
+      const revision = (updated[0]?.results?.[0] as { revision?: number } | undefined)?.revision;
+      if (!revision) return error("REVISION_CONFLICT", "The plan changed before the update could be saved.", 409, requestId);
+      return json({ updated: true, planId, revision, executionEnabled: false }, 200, requestId);
+    }
+
     if (url.pathname === "/api/central-agent/plans" && request.method === "GET") {
       const decision = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
       if (decision.effect !== "allow") return error("POLICY_DENIED", decision.reason, 403, requestId);
