@@ -1188,7 +1188,7 @@ describe("HTTP API boundary", () => {
         return query;
       },
       async batch(items: unknown[]) {
-        return Array.from({ length: 6 }, () => ({ meta: { changes: 1 } }));
+        return items.map(() => ({ meta: { changes: 1 } }));
       },
     };
     const response = await worker.fetch(
