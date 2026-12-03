@@ -779,6 +779,36 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ revoked: true, invitationId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/providers" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "provider.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const [providers, models, usage] = await Promise.all([
+        env.DB.prepare("SELECT id, provider_key AS providerKey, display_name AS displayName, enabled, free_eligible AS freeEligible, eligibility_checked_at AS eligibilityCheckedAt, created_at AS createdAt FROM ai_providers WHERE organization_id = ? ORDER BY display_name").bind(member.organizationId).all(),
+        env.DB.prepare(`SELECT m.id, m.provider_id AS providerId, p.provider_key AS providerKey, m.model_key AS modelKey,
+          m.display_name AS displayName, m.enabled, m.free_eligible AS freeEligible, m.max_output_tokens AS maxOutputTokens
+          FROM ai_models m JOIN ai_providers p ON p.id = m.provider_id AND p.organization_id = m.organization_id
+          WHERE m.organization_id = ? ORDER BY p.display_name, m.display_name`).bind(member.organizationId).all(),
+        env.DB.prepare(`SELECT provider_key AS providerKey, model_key AS modelKey, SUM(request_count) AS requests,
+          SUM(input_units) AS inputUnits, SUM(output_units) AS outputUnits
+          FROM ai_quota_daily WHERE organization_id = ? AND usage_day >= date('now','-30 days')
+          GROUP BY provider_key, model_key ORDER BY provider_key, model_key`).bind(member.organizationId).all(),
+      ]);
+      return json({ items: providers.results, models: models.results, usage: usage.results, executionEnabled: false }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/mcp" && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "mcp.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const [servers, tools] = await Promise.all([
+        env.DB.prepare("SELECT id, name, endpoint, status, owner_approved_at AS ownerApprovedAt, created_at AS createdAt FROM mcp_servers WHERE organization_id = ? ORDER BY created_at DESC").bind(member.organizationId).all(),
+        env.DB.prepare(`SELECT t.id, t.server_id AS serverId, s.name AS serverName, t.tool_key AS toolKey,
+          t.display_name AS displayName, t.enabled, t.requires_approval AS requiresApproval
+          FROM mcp_tools t JOIN mcp_servers s ON s.id = t.server_id AND s.organization_id = t.organization_id
+          WHERE t.organization_id = ? ORDER BY s.name, t.display_name`).bind(member.organizationId).all(),
+      ]);
+      return json({ items: servers.results, tools: tools.results, executionEnabled: false }, 200, requestId);
+    }
+
     if (url.pathname === "/api/incidents" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "audit.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
