@@ -1665,7 +1665,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       try { const parsed: unknown = await request.json(); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId); input = parsed as Record<string, unknown>; }
       catch { return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId); }
       const capability = typeof input.capability === "string" ? input.capability.trim() : "";
-      const safeCapabilities = new Set(["task.read", "task.create", "task.coordinate", "project.read", "knowledge.read", "knowledge.create", "knowledge.update", "approval.request", "code.review", "policy.review", "audit.read", "test.review", "quality.verify"]);
+      const safeCapabilities = new Set(["task.read", "task.create", "task.coordinate", "task.artifact.create_text", "project.read", "knowledge.read", "knowledge.create", "knowledge.update", "approval.request", "code.review", "policy.review", "audit.read", "test.review", "quality.verify"]);
       if (!safeCapabilities.has(capability)) return error("CAPABILITY_NOT_ALLOWLISTED", "This capability is not available for agent grants. External execution, MCP, provider, deployment, and secret capabilities are excluded.", 403, requestId);
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.manage" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
