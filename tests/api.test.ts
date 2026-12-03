@@ -595,4 +595,48 @@ describe("HTTP API boundary", () => {
     expect(statements[0]!.values).toEqual(["notice-1", "org-1", "member-1"]);
   });
 
+  it("denies participant changes by non-creator members and validates conversation scope before deletion", async () => {
+    const { requireMember } = await import("../src/auth");
+    for (const operation of ["add", "remove"] as const) {
+      vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "member" });
+      const statements: string[] = [];
+      const database = {
+        prepare(sql: string) {
+          const query = {
+            bind() { statements.push(sql); return query; },
+            async first() {
+              if (sql.includes("SELECT id, created_by AS createdBy")) {
+                return { id: "conversation-1", createdBy: "another-member", projectId: null };
+              }
+              return null;
+            },
+            async all() { return { results: [] }; },
+            async run() { return { meta: { changes: 1 } }; },
+          };
+          return query;
+        },
+        async batch() { return []; },
+      };
+      const request = operation === "add"
+        ? new Request("https://nexus.example.test/api/conversations/conversation-1/participants", {
+            method: "POST",
+            headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+            body: JSON.stringify({ memberId: "member-2" }),
+          })
+        : new Request("https://nexus.example.test/api/conversations/conversation-1/participants/member-2", {
+            method: "DELETE",
+            headers: { origin: "https://nexus.example.test" },
+          });
+      const response = await worker.fetch(
+        request,
+        { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+        context,
+      );
+      expect(response.status).toBe(403);
+      const body = await response.json() as { error: { code: string } };
+      expect(body.error.code).toBe("CONVERSATION_MANAGEMENT_DENIED");
+      expect(statements.some((sql) => sql.startsWith("INSERT INTO conversation_participants") || sql.startsWith("DELETE FROM conversation_participants"))).toBe(false);
+    }
+  });
+
 });
