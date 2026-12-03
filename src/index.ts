@@ -2024,8 +2024,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         FROM research_records r WHERE r.organization_id = ? AND (
           r.visibility = 'organization' OR (r.visibility = 'private' AND r.created_by = ?) OR
           (r.visibility = 'project' AND EXISTS (SELECT 1 FROM projects p WHERE p.id = r.project_id AND p.organization_id = r.organization_id
-            AND (p.owner_member_id = ? OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.organization_id = p.organization_id AND pm.member_id = ?)))
-        ) ORDER BY r.researched_at DESC LIMIT 100`).bind(member.organizationId, member.id, member.id, member.id).all();
+            AND (? IN ('owner','admin') OR p.owner_member_id = ?
+              OR NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.organization_id = p.organization_id)
+              OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.organization_id = p.organization_id AND pm.member_id = ?)))
+        ) ORDER BY r.researched_at DESC LIMIT 100`).bind(member.organizationId, member.id, member.role, member.id, member.id).all();
       return json({ items: result.results }, 200, requestId);
     }
 
