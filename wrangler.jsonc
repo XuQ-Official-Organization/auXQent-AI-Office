@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "auxqent-ai-office",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xuq-nexus-db",
+      "database_id": "e7669894-7cdc-444c-9062-f1d22958d580"
+    }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://auxqent-ai-office.auxqent.workers.dev",
+    "TASK_EXECUTION_ENABLED": "false",
+    "TASK_MAINTENANCE_ENABLED": "false",
+    "AUTOMATION_SCHEDULER_ENABLED": "false",
+    "AUTOMATION_RUN_RECOVERY_ENABLED": "false",
+    "DATA_RETENTION_ENABLED": "false"
+  }
+}
