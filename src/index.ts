@@ -1328,6 +1328,22 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ agent, revisions: revisions.results }, 200, requestId);
     }
 
+    const agentInstructionRevisionMatch = url.pathname.match(/^\\/api\\/agents\\/([^/]+)\\/instructions\\/([0-9]+)\$/);
+    if (agentInstructionRevisionMatch && request.method === "GET") {
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "agent.read" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const agentId = agentInstructionRevisionMatch[1]!;
+      const revision = Number(agentInstructionRevisionMatch[2]);
+      if (!Number.isSafeInteger(revision) || revision < 1) return error("INVALID_REVISION", "The instruction revision is invalid.", 400, requestId);
+      const agent = await env.DB.prepare("SELECT id FROM agents WHERE id = ? AND organization_id = ?").bind(agentId, member.organizationId).first<{ id: string }>();
+      if (!agent) return error("AGENT_NOT_FOUND", "The agent was not found in this organization.", 404, requestId);
+      const record = await env.DB.prepare(
+        "SELECT revision, instructions, changed_by AS changedBy, created_at AS createdAt FROM agent_instruction_revisions WHERE organization_id = ? AND agent_id = ? AND revision = ?"
+      ).bind(member.organizationId, agentId, revision).first<{ revision: number; instructions: string; changedBy: string | null; createdAt: string }>();
+      if (!record) return error("INSTRUCTION_REVISION_NOT_FOUND", "The requested instruction revision does not exist.", 404, requestId);
+      return json({ agentId, revision: record.revision, instructions: record.instructions, changedBy: record.changedBy, createdAt: record.createdAt }, 200, requestId);
+    }
+
     if (agentInstructionsMatch && request.method === "PATCH") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
