@@ -937,4 +937,66 @@ describe("HTTP API boundary", () => {
     expect(body.executionEnabled).toBe(false);
   });
 
+  it("persists a validated Central Agent plan as a non-executable draft", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
+          async all() {
+            if (sql.includes("FROM agents")) return { results: [{ id: "agent-analytics" }] };
+            return { results: [] };
+          },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch(items: unknown[]) { return items.map(() => ({ meta: { changes: 1 } })); },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({
+          goal: "Prepare the quarterly report",
+          tasks: [{ id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" }],
+        }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(201);
+    const body = await response.json() as { plan: { id: string; status: string; executionEnabled: boolean } };
+    expect(body.plan.id).toBeTruthy();
+    expect(body.plan.status).toBe("draft");
+    expect(body.plan.executionEnabled).toBe(false);
+    expect(statements.some(item => item.sql.includes("INSERT INTO central_agent_plans") && item.values.includes("org-1"))).toBe(true);
+    expect(statements.some(item => item.sql.includes("central_agent.plan.draft"))).toBe(true);
+  });
+
+  it("lists only tenant-scoped Central Agent plans through the authenticated API", async () => {
+    let captured: { sql: string; values: unknown[] } | undefined;
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { captured = { sql, values }; return query; },
+          async first() { if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 }; return null; },
+          async all() { return { results: [{ id: "plan-1", status: "draft" }] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    expect(captured?.sql).toContain("organization_id = ?");
+    expect(captured?.values).toContain("org-1");
+  });
+
 });
