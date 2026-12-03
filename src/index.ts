@@ -779,6 +779,31 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ revoked: true, invitationId }, 200, requestId);
     }
 
+    if (url.pathname === "/api/notifications" && request.method === "GET") {
+      const result = await env.DB.prepare(
+        `SELECT id, category, title, body, resource_type AS resourceType, resource_id AS resourceId,
+                read_at AS readAt, created_at AS createdAt
+           FROM notifications WHERE organization_id = ? AND member_id = ?
+           ORDER BY created_at DESC LIMIT 100`
+      ).bind(member.organizationId, member.id).all();
+      const unread = await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM notifications WHERE organization_id = ? AND member_id = ? AND read_at IS NULL"
+      ).bind(member.organizationId, member.id).first<{ count: number }>();
+      return json({ items: result.results, unreadCount: unread?.count ?? 0 }, 200, requestId);
+    }
+
+    const notificationReadMatch = url.pathname.match(/^\/api\/notifications\/([^/]+)\/read$/);
+    if (notificationReadMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      const id = notificationReadMatch[1]!;
+      const result = await env.DB.prepare(
+        "UPDATE notifications SET read_at = COALESCE(read_at, strftime('%Y-%m-%dT%H:%M:%fZ','now')) WHERE id = ? AND organization_id = ? AND member_id = ?"
+      ).bind(id, member.organizationId, member.id).run();
+      if (result.meta.changes !== 1) return error("NOTIFICATION_NOT_FOUND", "The notification was not found for this member.", 404, requestId);
+      return json({ read: true, id }, 200, requestId);
+    }
+
     if (url.pathname === "/api/automations" && request.method === "POST") {
       const expectedOrigin = env.APP_ORIGIN || url.origin;
       if (request.headers.get("origin") !== expectedOrigin) {
