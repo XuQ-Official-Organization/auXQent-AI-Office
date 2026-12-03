@@ -1014,14 +1014,17 @@ $("data-list").addEventListener("click", async (event) => {
     $("task-artifact-error").textContent = "";
     $("task-artifact-form").reset();
     $("task-artifact-form").hidden = !["owner", "admin", "manager", "member"].includes(currentMember?.role);
+    $("task-dependency-form").hidden = !["owner", "admin", "manager", "member"].includes(currentMember?.role);
+    $("task-dependency-error").textContent = "";
     $("task-artifact-list").textContent = "Loading artifacts…";
     $("task-event-list").textContent = "Loading task history…";
     $("task-detail-title").textContent = "Task details";
     $("task-detail-dialog").showModal();
     try {
-      const [artifacts, events] = await Promise.all([
+      const [artifacts, events, dependencies] = await Promise.all([
         api(`/api/tasks/${encodeURIComponent(taskId)}/artifacts`),
-        api(`/api/tasks/${encodeURIComponent(taskId)}/events`)
+        api(`/api/tasks/${encodeURIComponent(taskId)}/events`),
+        api(`/api/tasks/${encodeURIComponent(taskId)}/dependencies`)
       ]);
       $("task-artifact-list").replaceChildren();
       for (const item of artifacts.items || []) {
@@ -1032,6 +1035,14 @@ $("data-list").addEventListener("click", async (event) => {
         detail.append(title, meta, content); row.append(detail); $("task-artifact-list").append(row);
       }
       if (!artifacts.items?.length) $("task-artifact-list").textContent = "No artifacts recorded.";
+      $("task-dependency-list").replaceChildren();
+      for (const item of dependencies.items || []) {
+        const row = document.createElement("article"); row.className = "record-row";
+        const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.title;
+        const meta = document.createElement("small"); meta.textContent = `Task ID: ${item.id} · ${item.status}`;
+        detail.append(title, meta); row.append(detail); $("task-dependency-list").append(row);
+      }
+      if (!dependencies.items?.length) $("task-dependency-list").textContent = "No dependencies recorded.";
       $("task-event-list").replaceChildren();
       for (const item of events.items || []) {
         const row = document.createElement("article"); row.className = "record-row";
@@ -1282,6 +1293,34 @@ $("bootstrap-button").addEventListener("click", async () => {
   } finally {
     button.disabled = false;
   }
+});
+$("task-dependency-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-task-dependencies"); submit.disabled = true; $("task-dependency-error").textContent = "";
+  try {
+    const dependencyIds = [...new Set($("task-dependency-ids").value.split(",").map((value) => value.trim()).filter(Boolean))];
+    if (!dependencyIds.length) throw new Error("Enter at least one dependency task ID.");
+    const taskId = $("task-detail-id").value;
+    const response = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/dependencies`, {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ dependencyIds })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Task dependencies could not be saved.");
+    $("task-dependency-ids").value = "";
+    const data = await api(`/api/tasks/${encodeURIComponent(taskId)}/dependencies`);
+    $("task-dependency-list").replaceChildren();
+    for (const item of data.items || []) {
+      const row = document.createElement("article"); row.className = "record-row";
+      const detail = document.createElement("div"); const title = document.createElement("strong"); title.textContent = item.title;
+      const meta = document.createElement("small"); meta.textContent = `Task ID: ${item.id} · ${item.status}`;
+      detail.append(title, meta); row.append(detail); $("task-dependency-list").append(row);
+    }
+    if (!data.items?.length) $("task-dependency-list").textContent = "No dependencies recorded.";
+    setNotice("Task dependencies saved", "The dependency graph passed cycle and project checks.", "success");
+  } catch (error) { $("task-dependency-error").textContent = error.message; }
+  finally { submit.disabled = false; }
 });
 $("close-task-detail").addEventListener("click", () => $("task-detail-dialog").close());
 $("task-artifact-form").addEventListener("submit", async (event) => {
