@@ -1739,6 +1739,29 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ taskId, dependencyIds }, 200, requestId);
     }
 
+    const removeTaskDependencyMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/dependencies\/([^/]+)$/);
+    if (removeTaskDependencyMatch && request.method === "DELETE") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.update" });
+      if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
+      const taskId = removeTaskDependencyMatch[1]!;
+      const dependencyId = removeTaskDependencyMatch[2]!;
+      const task = await env.DB.prepare("SELECT status FROM tasks WHERE id = ? AND organization_id = ?").bind(taskId, member.organizationId).first<{ status: string }>();
+      if (!task) return error("TASK_NOT_FOUND", "The task was not found in this organization.", 404, requestId);
+      if (task.status !== "draft") return error("TASK_NOT_EDITABLE", "Dependencies can be changed only while the task is in draft status.", 409, requestId);
+      const result = await env.DB.prepare("DELETE FROM task_dependencies WHERE task_id = ? AND depends_on_task_id = ? AND EXISTS (SELECT 1 FROM tasks WHERE id = ? AND organization_id = ?)")
+        .bind(taskId, dependencyId, dependencyId, member.organizationId).run();
+      if (result.meta.changes !== 1) return error("DEPENDENCY_NOT_FOUND", "The task dependency was not found.", 404, requestId);
+      await env.DB.batch([
+        env.DB.prepare(`INSERT INTO task_events (id, organization_id, task_id, actor_type, actor_id, event_type, reason, correlation_id)
+          VALUES (?, ?, ?, 'member', ?, 'dependency.removed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, taskId, member.id, dependencyId, requestId),
+        env.DB.prepare(`INSERT INTO audit_events (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'task.dependency.remove', 'task', ?, 'allowed', ?, ?)`).bind(crypto.randomUUID(), member.organizationId, member.id, taskId, requestId, JSON.stringify({ dependencyId })),
+      ]);
+      return json({ removed: true, taskId, dependencyId }, 200, requestId);
+    }
+
     const taskArtifactsMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/artifacts$/);
     if (taskArtifactsMatch && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "task.read" });
