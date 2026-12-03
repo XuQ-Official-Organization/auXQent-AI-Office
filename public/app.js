@@ -1,6 +1,7 @@
 const sectionConfig = {
   overview: { title: "Overview", subtitle: "One coordinated office for people, agents, knowledge, and work." },
   workforce: { title: "AI Workforce", subtitle: "Specialized agents, responsibilities, and operating status.", endpoint: "/api/agents", label: "Agents" },
+  offices: { title: "AI Offices", subtitle: "Departments, office rooms, and assigned agents.", endpoint: "/api/offices", label: "Departments and rooms" },
   projects: { title: "Projects", subtitle: "Organization projects and their current status.", endpoint: "/api/projects", label: "Projects" },
   tasks: { title: "Task Engine", subtitle: "Work intake, delegation, execution, and recovery.", endpoint: "/api/tasks", label: "Tasks" },
   knowledge: { title: "Shared Brain", subtitle: "Organizational knowledge, decisions, and lessons.", endpoint: "/api/knowledge", label: "Knowledge records" },
@@ -79,6 +80,7 @@ function renderRecords(items, label) {
     if (activeView === "security") meta.textContent = [item.outcome, item.actorType, item.actorId, item.createdAt].filter(Boolean).join(" · ");
     if (activeView === "providers") meta.textContent = item.recordType === "model" ? [`Model: ${item.modelKey}`, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified", `Max output: ${item.maxOutputTokens}`].join(" · ") : [item.providerKey, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified"].filter(Boolean).join(" · ");
     if (activeView === "mcp") meta.textContent = item.recordType === "tool" ? [`Tool: ${item.toolKey}`, item.serverName, item.requiresApproval ? "Approval required" : "Approval not marked"].filter(Boolean).join(" · ") : item.endpoint || "";
+    if (activeView === "offices") meta.textContent = item.recordType === "room" ? `Room · ${item.roomType} · ${item.departmentName || "No department"} · ${item.agentName || "No agent assigned"}` : `Department · ${item.description || ""} · Lead: ${item.leadAgentName || "Unassigned"}`;
     if (activeView === "incidents") meta.textContent = [item.severity, item.source, item.createdAt].filter(Boolean).join(" · ");
     if (item.metric) meta.textContent = [item.status ? `Status: ${item.status}` : "", item.total !== undefined ? `Total: ${item.total}` : "", item.active !== undefined ? `Active: ${item.active}` : "", item.open !== undefined ? `Open: ${item.open}` : "", item.failed !== undefined ? `Failed: ${item.failed}` : "", item.pending !== undefined ? `Pending: ${item.pending}` : "", item.count !== null && item.count !== undefined ? `Count: ${item.count}` : ""].filter(Boolean).join(" · ");
     if (activeView === "administration" && item.recordType === "invitation") meta.textContent = `Invitation · Role: ${item.role} · Expires: ${item.expiresAt || "—"}`;
