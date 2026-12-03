@@ -142,10 +142,10 @@ export async function heartbeatTaskLease(
       WHERE organization_id = ?
         AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND lease_owner = ? AND lease_expires_at = ?)
         AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ? AND lease_expires_at = ?)
-        AND status IN ('leased','running')`)
+        AND status IN ('leased','running') AND changes() = 1`)
       .bind(now, organizationId, organizationId, leaseToken, leaseExpiresAt, organizationId, leaseToken, leaseExpiresAt),
   ]);
-  return (results[0]?.results?.length ?? 0) === 1;
+  return (results[0]?.results?.length ?? 0) === 1 && (results[1]?.meta?.changes ?? 0) === 1;
 }
 
 /** Move a claimed task into running state without permitting stale lease owners. */
@@ -171,7 +171,7 @@ export async function startClaimedTask(
       WHERE organization_id = ?
         AND task_id = (SELECT id FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running')
         AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running')
-        AND status = 'leased'`)
+        AND status = 'leased' AND changes() = 1`)
       .bind(now, organizationId, organizationId, leaseToken, organizationId, leaseToken),
     db.prepare(`INSERT INTO task_events
       (id, organization_id, task_id, actor_type, actor_id, event_type, from_status, to_status)
@@ -179,10 +179,11 @@ export async function startClaimedTask(
              (SELECT worker_id FROM task_attempts WHERE organization_id = tasks.organization_id
                AND task_id = tasks.id AND attempt_number = tasks.attempt_count),
              'task.started', 'leased', 'running'
-      FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running'`)
+      FROM tasks WHERE organization_id = ? AND lease_owner = ? AND status = 'running' AND changes() = 1`)
       .bind(eventId, organizationId, leaseToken),
   ]);
-  return (results[0]?.results?.length ?? 0) === 1;
+  return (results[0]?.results?.length ?? 0) === 1 &&
+    (results[1]?.meta?.changes ?? 0) === 1 && (results[2]?.meta?.changes ?? 0) === 1;
 }
 
 /** Complete a running task only if the caller still owns its live lease. */
@@ -216,17 +217,18 @@ export async function completeClaimedTask(
           AND status = 'running' AND lease_expires_at > ?)
         AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ?
           AND status = 'running' AND lease_expires_at > ?)
-        AND status = 'running'`)
+        AND status = 'running' AND changes() = 1`)
       .bind(now, now, organizationId, organizationId, leaseToken, now, organizationId, leaseToken, now),
     db.prepare(`UPDATE tasks
       SET status = 'succeeded', result_summary = ?, completed_at = ?,
           lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
       WHERE organization_id = ? AND lease_owner = ?
-        AND status = 'running' AND lease_expires_at > ?
+        AND status = 'running' AND lease_expires_at > ? AND changes() = 1
       RETURNING id`)
       .bind(resultSummary, now, now, organizationId, leaseToken, now),
   ]);
-  return (results[2]?.results?.length ?? 0) === 1;
+  return (results[0]?.meta?.changes ?? 0) === 1 &&
+    (results[1]?.meta?.changes ?? 0) === 1 && (results[2]?.results?.length ?? 0) === 1;
 }
 
 
@@ -266,7 +268,7 @@ export async function failClaimedTask(
           AND status IN ('leased','running') AND lease_expires_at > ?)
         AND attempt_number = (SELECT attempt_count FROM tasks WHERE organization_id = ? AND lease_owner = ?
           AND status IN ('leased','running') AND lease_expires_at > ?)
-        AND status IN ('leased','running')`)
+        AND status IN ('leased','running') AND changes() = 1`)
       .bind(now, errorCode, errorMessage, organizationId, organizationId, leaseToken, now, organizationId, leaseToken, now),
     db.prepare(`UPDATE tasks
       SET status = CASE WHEN attempt_count < max_attempts THEN 'retry_wait' ELSE 'failed' END,
@@ -275,7 +277,7 @@ export async function failClaimedTask(
           completed_at = CASE WHEN attempt_count < max_attempts THEN NULL ELSE ? END,
           lease_owner = NULL, lease_expires_at = NULL, updated_at = ?
       WHERE organization_id = ? AND lease_owner = ?
-        AND status IN ('leased','running') AND lease_expires_at > ?
+        AND status IN ('leased','running') AND lease_expires_at > ? AND changes() = 1
       RETURNING status`)
       .bind(availableAt, errorCode, errorMessage, now, now, organizationId, leaseToken, now),
   ]);
