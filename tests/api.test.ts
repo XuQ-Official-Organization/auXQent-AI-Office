@@ -999,4 +999,85 @@ describe("HTTP API boundary", () => {
     expect(captured?.values).toContain("org-1");
   });
 
+  it("reads a Central Agent draft with creator and revision metadata", async () => {
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("FROM central_agent_plans")) return {
+              id: "plan-1", goal: "Prepare report",
+              planJson: JSON.stringify({ goal: "Prepare report", tasks: [] }),
+              dispatchOrderJson: JSON.stringify([]), status: "draft", revision: 2,
+              createdBy: "member-1", createdAt: "2026-12-03T00:00:00.000Z",
+              updatedAt: "2026-12-03T00:01:00.000Z",
+            };
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans/plan-1"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { plan: { id: string; revision: number; status: string }; executionEnabled: boolean };
+    expect(body.plan.id).toBe("plan-1");
+    expect(body.plan.revision).toBe(2);
+    expect(body.plan.status).toBe("draft");
+    expect(body.executionEnabled).toBe(false);
+  });
+
+  it("updates only a draft Central Agent plan with its expected revision", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("FROM central_agent_plans")) return { createdBy: "member-1", status: "draft", revision: 1 };
+            return null;
+          },
+          async all() {
+            if (sql.includes("FROM agents")) return { results: [{ id: "agent-analytics" }] };
+            return { results: [] };
+          },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch(items: unknown[]) {
+        return [{ results: [{ revision: 2 }] }, { meta: { changes: 1 } }];
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/central-agent/plans/plan-1", {
+        method: "PATCH",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({
+          expectedRevision: 1,
+          plan: { goal: "Prepare updated report", tasks: [
+            { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" },
+          ] },
+        }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { updated: boolean; revision: number; executionEnabled: boolean };
+    expect(body.updated).toBe(true);
+    expect(body.revision).toBe(2);
+    expect(body.executionEnabled).toBe(false);
+    expect(statements.some(sql => sql.includes("revision = revision + 1") && sql.includes("status = 'draft'"))).toBe(true);
+  });
+
 });
