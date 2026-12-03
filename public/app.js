@@ -870,10 +870,35 @@ $("research-form").addEventListener("submit", async (event) => {
   } catch (error) { $("research-form-error").textContent = error.message; }
   finally { submit.disabled = false; }
 });
-$("new-knowledge-button").addEventListener("click", () => {
+$("new-knowledge-button").addEventListener("click", async () => {
   $("knowledge-form-error").textContent = "";
+  const projectSelect = $("knowledge-project-id");
+  projectSelect.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Select a project…";
+  projectSelect.append(placeholder);
+  try {
+    const data = await api("/api/projects");
+    for (const project of data.items || []) {
+      const option = document.createElement("option");
+      option.value = project.id;
+      option.textContent = project.name;
+      projectSelect.append(option);
+    }
+  } catch (error) {
+    $("knowledge-form-error").textContent = error.message;
+  }
+  projectSelect.disabled = $("knowledge-visibility").value !== "project";
+  projectSelect.required = $("knowledge-visibility").value === "project";
   $("knowledge-dialog").showModal();
   $("knowledge-title").focus();
+});
+$("knowledge-visibility").addEventListener("change", () => {
+  const projectSelect = $("knowledge-project-id");
+  const projectVisibility = $("knowledge-visibility").value === "project";
+  projectSelect.disabled = !projectVisibility;
+  projectSelect.required = projectVisibility;
 });
 $("close-knowledge-dialog").addEventListener("click", () => $("knowledge-dialog").close());
 $("cancel-knowledge-dialog").addEventListener("click", () => $("knowledge-dialog").close());
@@ -892,6 +917,7 @@ $("knowledge-form").addEventListener("submit", async (event) => {
         content: $("knowledge-content").value.trim(),
         category: $("knowledge-category").value.trim(),
         visibility: $("knowledge-visibility").value,
+        projectId: $("knowledge-visibility").value === "project" ? $("knowledge-project-id").value : null,
         sourceUrl: $("knowledge-source-url").value.trim() || null
       })
     });
