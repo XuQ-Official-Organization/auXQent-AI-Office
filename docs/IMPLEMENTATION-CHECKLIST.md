@@ -6,7 +6,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 ## A. Foundation and governance
 - [ ] Product scope and domain model
-- [ ] Threat model and trust boundaries
+- [ ] Threat model and trust boundaries — DRAFT documented in `docs/SECURITY-THREAT-MODEL.md`; independent review and sign-off remain open.
 - [ ] Architecture decision records
 - [ ] Zero-cost policy and quota safeguards
 - [ ] Environment separation and configuration validation
@@ -128,7 +128,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 ## M. Verification and release
 - [ ] Unit tests
-- [ ] API/integration tests — NOT VERIFIED; configured CI currently runs TypeScript, browser-JS syntax, SQLite migration validation, and unit tests; request-level API tests are still needed.
+- [ ] API/integration tests — PARTIAL; `tests/api.test.ts` now exercises authenticated member resolution, cross-origin mutation rejection, and missing-session denial. Broader endpoint integration and cross-tenant tests remain.
 - [ ] Database migration tests — IN PROGRESS; CI applies all migration SQL to an ephemeral SQLite database for schema smoke validation; D1 runtime compatibility and migration application are not yet verified.
 - [ ] Queue/task lifecycle tests
 - [ ] Authorization and tenant-isolation tests
@@ -137,7 +137,7 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Accessibility checks
 - [ ] Mobile viewport checks
 - [ ] Performance and free-quota tests
-- [ ] Security review — NOT STARTED; code-level guards exist, but a full threat-model review, CSRF/rate-limit review, secret audit, and independent review are still required.
+- [ ] Security review — IN PROGRESS; draft threat model and release gates documented, but CSRF route audit, rate limiting, secret audit, independent review, and remediation evidence remain.
 - [ ] Documentation review
 - [ ] Release candidate verification
 - [ ] Owner approval for production changes
@@ -160,10 +160,10 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Analytics, database/task monitoring, incident lifecycle, audit explorer, and AI Offices directory APIs with initial views.
 - [x] Owner-only provider/model and MCP server/tool registration surfaces; provider/model records are disabled and free-tier unverified; MCP servers/tools remain disabled and are never executed.
 - [x] Manual UI integrity check on the current branch: 262 HTML IDs, 229 unique JavaScript ID references, zero missing references (commit `024cf03e`).
-- [x] CI run #298 for commit `024cf03e`: TypeScript, browser JavaScript syntax, SQLite migration validation, and unit tests all passed; final workflow cleanup was still completing when recorded.
+- [x] CI runs #298/#299 passed for `024cf03e`; CI runs #300/#302 passed for checklist commit `7b2bcbcc`; CI run #303 passed for `293b85a7`, including the new HTTP API boundary tests. Checks cover TypeScript, browser JavaScript syntax, SQLite migration validation, and unit tests.
 - [ ] Browser/E2E tests, request-level API integration tests, tenant-isolation tests, accessibility checks, and mobile-device testing remain unverified.
 - [ ] Database migrations have not been applied to an actual D1 database.
 - [ ] No task queue producer/consumer, worker lease/retry/recovery runtime, central-agent planning/delegation runtime, AI provider invocation adapter, automation scheduler/executor, MCP execution runtime, data export/retention worker, or automated alert delivery exists yet.
-- [ ] Security review, deployment review, and production release checks are not complete.
+- [ ] Security review, deployment review, and production release checks are not complete. The threat model is a draft, not approval.
 - [ ] Cloudflare provisioning and staging writes require explicit approval; production changes, merge, and deployment remain prohibited without separate explicit approval.
 - [ ] The repository has no committed dependency lockfile; reproducible dependency installation remains open.
