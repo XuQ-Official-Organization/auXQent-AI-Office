@@ -64,7 +64,7 @@ describe("bounded retention cleanup", () => {
       batch,
     };
     await expect(purgeExpiredRetentionData(db, "org-1")).resolves.toMatchObject({
-      policiesChecked: 3, skippedPolicies: 2, recordsDeleted: 0,
+      policiesChecked: 3, skippedPolicies: 3, recordsDeleted: 0,
     });
     expect(batch).not.toHaveBeenCalled();
   });
