@@ -2324,6 +2324,7 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           "SELECT id FROM projects WHERE id = ? AND organization_id = ?"
         ).bind(projectId, member.organizationId).first<{ id: string }>();
         if (!project) return error("PROJECT_NOT_FOUND", "The selected project does not exist in this organization.", 404, requestId);
+        if (!(await projectAccessAllowed(env, member.organizationId, projectId, member, "write"))) return error("PROJECT_ACCESS_DENIED", "You do not have permission to create tasks in this project.", 403, requestId);
       }
 
       const normalizedRequest = JSON.stringify({ title, description, projectId, priority });
