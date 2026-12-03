@@ -94,8 +94,9 @@ describe("atomic D1 task claiming", () => {
   });
 
   it("fails closed when a task transition cannot update every lifecycle record", async () => {
+    const startSql: string[] = [];
     const startDb: TaskQueueDatabase = {
-      prepare: () => ({ bind() { return this; } }),
+      prepare: (sql) => ({ bind() { startSql.push(sql); return this; } }),
       batch: vi.fn(async () => [
         { results: [{ id: "task-1" }] },
         { meta: { changes: 0 } },
@@ -105,9 +106,12 @@ describe("atomic D1 task claiming", () => {
     await expect(startClaimedTask(
       startDb, "org-1", "lease-token-1", "2026-12-03T10:00:01.000Z",
     )).resolves.toBe(false);
+    expect(startSql[1]).toContain("changes() = 1");
+    expect(startSql[2]).toContain("changes() = 1");
 
+    const completeSql: string[] = [];
     const completeDb: TaskQueueDatabase = {
-      prepare: () => ({ bind() { return this; } }),
+      prepare: (sql) => ({ bind() { completeSql.push(sql); return this; } }),
       batch: vi.fn(async () => [
         { meta: { changes: 1 } },
         { meta: { changes: 0 } },
@@ -117,9 +121,12 @@ describe("atomic D1 task claiming", () => {
     await expect(completeClaimedTask(
       completeDb, "org-1", "lease-token-1", "Completed", "2026-12-03T10:02:00.000Z",
     )).resolves.toBe(false);
+    expect(completeSql[1]).toContain("changes() = 1");
+    expect(completeSql[2]).toContain("changes() = 1");
 
+    const failSql: string[] = [];
     const failDb: TaskQueueDatabase = {
-      prepare: () => ({ bind() { return this; } }),
+      prepare: (sql) => ({ bind() { failSql.push(sql); return this; } }),
       batch: vi.fn(async () => [
         { meta: { changes: 1 } },
         { meta: { changes: 0 } },
@@ -130,6 +137,8 @@ describe("atomic D1 task claiming", () => {
       failDb, "org-1", "lease-token-1", "ACTION_FAILED", "Action failed",
       "2026-12-03T10:00:00.000Z", 30,
     )).resolves.toBeNull();
+    expect(failSql[1]).toContain("changes() = 1");
+    expect(failSql[2]).toContain("changes() = 1");
   });
 
   it("completes the attempt and task only under the same unexpired lease", async () => {
