@@ -60,7 +60,8 @@ export async function purgeExpiredRetentionData(
   };
 
   for (const policy of policies.results) {
-    if (!Number.isInteger(policy.retentionDays) ||
+    if ((policy.recordType !== "notifications" && policy.recordType !== "metric_snapshots") ||
+        !Number.isInteger(policy.retentionDays) ||
         policy.retentionDays < 1 || policy.retentionDays > MAX_RETENTION_DAYS) {
       result.skippedPolicies += 1;
       continue;
