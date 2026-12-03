@@ -1154,28 +1154,41 @@ describe("HTTP API boundary", () => {
     expect(statements.some(sql => sql.includes("INSERT INTO approval_requests") && sql.includes("WHERE changes() = 1"))).toBe(true);
   });
 
-  it("synchronizes an owner approval decision to the Central Agent plan state", async () => {
+  it("queues validated Central Agent tasks atomically after owner approval without executing them", async () => {
     const statements: string[] = [];
+    const bindings: unknown[][] = [];
+    const storedPlan = {
+      goal: "Prepare the weekly report",
+      tasks: [
+        { id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" },
+        { id: "summarize", title: "Summarize findings", description: "Prepare a concise summary.", dependsOn: ["collect"], priority: 2, assignedAgentId: "agent-analytics" },
+      ],
+    };
     const database = {
       prepare(sql: string) {
         const query = {
-          bind() { statements.push(sql); return query; },
+          bind(...values: unknown[]) { statements.push(sql); bindings.push(values); return query; },
           async first() {
             if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
             if (sql.includes("FROM approval_requests")) return {
               id: "approval-1", actionType: "central_agent.plan.execute",
               targetType: "central_agent_plan", targetId: "plan-1", status: "pending",
             };
-            if (sql.includes("FROM central_agent_plans")) return { id: "plan-1" };
+            if (sql.includes("FROM central_agent_plans")) return {
+              id: "plan-1", planJson: JSON.stringify(storedPlan), revision: 2,
+            };
             return null;
           },
-          async all() { return { results: [] }; },
+          async all() {
+            if (sql.includes("FROM agents")) return { results: [{ id: "agent-analytics" }] };
+            return { results: [] };
+          },
           async run() { return { meta: { changes: 1 } }; },
         };
         return query;
       },
       async batch(items: unknown[]) {
-        return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }, { meta: { changes: 1 } }];
+        return Array.from({ length: 6 }, () => ({ meta: { changes: 1 } }));
       },
     };
     const response = await worker.fetch(
@@ -1188,8 +1201,15 @@ describe("HTTP API boundary", () => {
       context,
     );
     expect(response.status).toBe(200);
+    const body = await response.json() as { queuedTaskCount: number; queuedTaskIds: string[]; executionEnabled: boolean };
+    expect(body.queuedTaskCount).toBe(2);
+    expect(body.queuedTaskIds).toHaveLength(2);
+    expect(body.executionEnabled).toBe(false);
     expect(statements.some(sql => sql.includes("SET status = ?, revision = revision + 1") && sql.includes("pending_approval"))).toBe(true);
-    expect(statements.some(sql => sql.includes("approval.decide"))).toBe(true);
+    expect(statements.filter(sql => sql.includes("INSERT INTO tasks"))).toHaveLength(2);
+    expect(statements.some(sql => sql.includes("INSERT INTO task_dependencies"))).toBe(true);
+    expect(statements.filter(sql => sql.includes("central_agent.plan_task_queued"))).toHaveLength(2);
+    expect(bindings.some(values => values.includes("ca:plan-1:0"))).toBe(true);
   });
 
 });
