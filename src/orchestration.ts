@@ -74,3 +74,34 @@ export function canSpendQuota(used: number, requested: number, hardLimit: number
   return Number.isFinite(used) && Number.isFinite(requested) && Number.isFinite(hardLimit)
     && used >= 0 && requested > 0 && hardLimit >= 0 && used + requested <= hardLimit;
 }
+
+export interface AutomationTriggerValidation {
+  valid: boolean;
+  normalizedConfig: Record<string, number>;
+  error?: string;
+}
+
+/** Validate only deterministic, bounded interval schedules. No execution is enabled here. */
+export function validateAutomationTrigger(
+  triggerType: string,
+  config: unknown,
+): AutomationTriggerValidation {
+  if (!config || typeof config !== "object" || Array.isArray(config)) {
+    return { valid: false, normalizedConfig: {}, error: "Trigger configuration must be an object." };
+  }
+  const value = config as Record<string, unknown>;
+  if (triggerType === "schedule") {
+    if (Object.keys(value).length !== 1 || !Number.isInteger(value.intervalMinutes) ||
+        Number(value.intervalMinutes) < 15 || Number(value.intervalMinutes) > 10_080) {
+      return { valid: false, normalizedConfig: {}, error: "Schedule triggers require only intervalMinutes, an integer from 15 to 10080." };
+    }
+    return { valid: true, normalizedConfig: { intervalMinutes: Number(value.intervalMinutes) } };
+  }
+  if (triggerType === "manual" || triggerType === "event") {
+    if (Object.keys(value).length !== 0) {
+      return { valid: false, normalizedConfig: {}, error: "Manual and event triggers currently require an empty configuration." };
+    }
+    return { valid: true, normalizedConfig: {} };
+  }
+  return { valid: false, normalizedConfig: {}, error: "Unsupported automation trigger type." };
+}
