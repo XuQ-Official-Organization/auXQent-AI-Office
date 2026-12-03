@@ -689,4 +689,61 @@ describe("HTTP API boundary", () => {
     expect(statements[0]).toContain("api_rate_limits");
   });
 
+  it("returns automation run history only for an automation in the authenticated tenant", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first() {
+            if (sql.includes("SELECT id FROM automations")) return { id: "automation-1" };
+            return null;
+          },
+          async all() {
+            return { results: [{ id: "run-1", automationId: "automation-1", status: "failed" }] };
+          },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/automations/automation-1/runs?limit=10"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { items: Array<{ id: string }> };
+    expect(body.items[0]!.id).toBe("run-1");
+    expect(statements).toHaveLength(2);
+    expect(statements[0]!.sql).toContain("organization_id = ?");
+    expect(statements[0]!.values).toEqual(["automation-1", "org-1"]);
+    expect(statements[1]!.sql).toContain("r.organization_id = ?");
+    expect(statements[1]!.values).toEqual(["org-1", "automation-1", 10]);
+  });
+
+  it("does not disclose automation runs when the automation is outside the tenant", async () => {
+    const database = {
+      prepare() {
+        const query = {
+          bind() { return query; },
+          async first() { return null; },
+          async all() { throw new Error("runs query must not execute"); },
+          async run() { return { meta: { changes: 0 } }; },
+        };
+        return query;
+      },
+      async batch() { return []; },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/automations/foreign-automation/runs"),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(404);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("AUTOMATION_NOT_FOUND");
+  });
+
 });
