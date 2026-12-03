@@ -59,8 +59,15 @@ export async function claimNextTask(
       WHERE id = (
         SELECT t.id
         FROM tasks t
+        JOIN organizations o ON o.id = t.organization_id AND o.status = 'active'
         WHERE t.organization_id = ?
           AND t.status = 'queued'
+          AND (t.assigned_agent_id IS NULL OR EXISTS (
+            SELECT 1 FROM agents assigned_agent
+            WHERE assigned_agent.id = t.assigned_agent_id
+              AND assigned_agent.organization_id = t.organization_id
+              AND assigned_agent.status = 'active'
+          ))
           AND (t.available_at IS NULL OR t.available_at <= ?)
           AND t.attempt_count < t.max_attempts
           AND NOT EXISTS (
@@ -99,7 +106,11 @@ export async function claimNextTask(
   ]);
 
   const claimed = results[0]?.results?.[0] as TaskQueueRow | undefined;
-  return claimed ?? null;
+  if (!claimed) return null;
+  if (results[1]?.meta?.changes !== 1 || results[2]?.meta?.changes !== 1) {
+    throw new Error("Task claim transaction was incomplete.");
+  }
+  return claimed;
 }
 
 
