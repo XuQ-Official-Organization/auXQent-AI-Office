@@ -1212,4 +1212,41 @@ describe("HTTP API boundary", () => {
     expect(bindings.some(values => values.includes("ca:plan-1:0"))).toBe(true);
   });
 
+  it("abandons the active task attempt when an authorized member cancels a running task", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { statements.push(sql); return query; },
+          async first() {
+            if (sql.includes("INSERT INTO api_rate_limits")) return { requestCount: 1 };
+            if (sql.includes("SELECT id, created_by AS createdBy, status FROM tasks")) {
+              return { id: "task-running", createdBy: "member-1", status: "running" };
+            }
+            return null;
+          },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 1 } }; },
+        };
+        return query;
+      },
+      async batch(items: unknown[]) {
+        return items.map(() => ({ meta: { changes: 1 } }));
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/tasks/task-running/cancel", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test" },
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { task: { id: string; status: string } };
+    expect(body.task.status).toBe("cancelled");
+    expect(statements.some(sql => sql.includes("UPDATE task_attempts") && sql.includes("status = 'abandoned'"))).toBe(true);
+    expect(statements.some(sql => sql.includes("TASK_CANCELLED"))).toBe(true);
+  });
+
 });
