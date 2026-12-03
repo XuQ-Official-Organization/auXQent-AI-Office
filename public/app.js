@@ -239,6 +239,19 @@ function renderRecords(items, label) {
   }
 }
 
+async function refreshUnreadNotificationCount() {
+  const badge = $("unread-notification-count");
+  if (!badge || !currentMember) return;
+  try {
+    const data = await api("/api/notifications");
+    const count = Math.max(0, Number(data.unreadCount) || 0);
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.hidden = count === 0;
+    badge.setAttribute("aria-label", count === 1 ? "1 unread notification" : String(count) + " unread notifications");
+  } catch {
+    badge.hidden = true;
+  }
+}
 async function loadOverview() {
   const [agents, projects, tasks, approvals] = await Promise.all([
     api("/api/agents"), api("/api/projects"), api("/api/tasks"), api("/api/approvals")
@@ -345,6 +358,7 @@ async function refresh() {
     $("system-status").previousElementSibling.style.background = "var(--green)";
     const me = await api("/api/me");
     currentMember = me.member;
+    await refreshUnreadNotificationCount();
     $("new-task-button").disabled = false;
     setNotice("Workspace connected", "Your Cloudflare Access identity and organization membership were verified.", "success");
     await openView(document.querySelector(".nav-item.active")?.dataset.view || "overview");
@@ -1178,6 +1192,7 @@ $("data-list").addEventListener("click", async (event) => {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result?.error?.message || "Notification could not be marked read.");
       await openView("notifications");
+      await refreshUnreadNotificationCount();
     } catch (error) {
       setNotice("Notification update failed", error.message, "error");
       notificationRead.disabled = false;
