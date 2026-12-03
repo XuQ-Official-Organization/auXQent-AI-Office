@@ -6,7 +6,7 @@ import { consumeMemberWriteLimit } from "./rate-limit";
 import { recoverExpiredTaskLeases, promoteDueRetries, type TaskQueueDatabase } from "./task-queue";
 import { scheduleDueAutomations, type AutomationSchedulerDatabase } from "./automation-scheduler";
 import { cancelPendingAutomationRun, recoverExpiredAutomationRuns, type AutomationRunDatabase } from "./automation-runs";
-import { purgeExpiredRetentionData, type RetentionDatabase } from "./retention";
+import { purgeExpiredRetentionData, validateRetentionPolicyInput, type RetentionDatabase } from "./retention";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -2962,6 +2962,78 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
         ).bind(crypto.randomUUID(), member.organizationId, member.id, id, requestId, JSON.stringify({ projectId, sourceTaskId })),
       ]);
       return json({ lesson: { id, projectId, title, lesson, sourceTaskId } }, 201, requestId);
+    }
+
+    if (url.pathname === "/api/retention-policies" && request.method === "GET") {
+      if (member.role !== "owner") return error("POLICY_DENIED", "Only the workspace owner may view retention settings.", 403, requestId);
+      const policies = await env.DB.prepare(
+        "SELECT record_type AS recordType, retention_days AS retentionDays, updated_at AS updatedAt FROM retention_policies WHERE organization_id = ? ORDER BY record_type"
+      ).bind(member.organizationId).all();
+      return json({ items: policies.results }, 200, requestId);
+    }
+
+    if (url.pathname === "/api/retention-policies" && request.method === "PUT") {
+      if (member.role !== "owner") return error("POLICY_DENIED", "Only the workspace owner may change retention settings.", 403, requestId);
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send retention settings as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 1_024) return error("BODY_TOO_LARGE", "The retention policy request exceeds the 1 KB limit.", 413, requestId);
+      let parsed: unknown;
+      try { parsed = JSON.parse(rawBody); } catch {
+        return error("INVALID_BODY", "The request body must contain valid JSON.", 400, requestId);
+      }
+      const policy = validateRetentionPolicyInput(parsed);
+      if (!policy) return error("INVALID_RETENTION_POLICY", "Choose notifications or metric_snapshots and a retention period from 1 to 3650 days.", 400, requestId);
+      const auditId = crypto.randomUUID();
+      const results = await env.DB.batch([
+        env.DB.prepare(`INSERT INTO retention_policies
+          (organization_id, record_type, retention_days, updated_by)
+          VALUES (?, ?, ?, ?)
+          ON CONFLICT(organization_id, record_type) DO UPDATE SET
+            retention_days = excluded.retention_days,
+            updated_by = excluded.updated_by,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+          .bind(member.organizationId, policy.recordType, policy.retentionDays, member.id),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+           outcome, correlation_id, metadata_json)
+          VALUES (?, ?, 'member', ?, 'retention.policy.updated', 'retention_policy',
+                  ?, 'allowed', ?, ?)`)
+          .bind(auditId, member.organizationId, member.id, policy.recordType, requestId,
+            JSON.stringify({ retentionDays: policy.retentionDays })),
+      ]);
+      if (results[0]?.meta?.changes !== 1 || results[1]?.meta?.changes !== 1) {
+        return error("RETENTION_POLICY_WRITE_FAILED", "The retention policy and audit record could not both be saved.", 500, requestId);
+      }
+      return json({ policy, updated: true }, 200, requestId);
+    }
+
+    const retentionPolicyDeleteMatch = url.pathname.match(/^\\/api\\/retention-policies\\/([^/]+)$/);
+    if (retentionPolicyDeleteMatch && request.method === "DELETE") {
+      if (member.role !== "owner") return error("POLICY_DENIED", "Only the workspace owner may remove retention settings.", 403, requestId);
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      let recordType: string;
+      try { recordType = decodeURIComponent(retentionPolicyDeleteMatch[1]!); } catch {
+        return error("INVALID_RETENTION_POLICY", "The retention record type is invalid.", 400, requestId);
+      }
+      if (recordType !== "notifications" && recordType !== "metric_snapshots") return error("INVALID_RETENTION_POLICY", "The retention record type is not allowlisted.", 400, requestId);
+      const auditId = crypto.randomUUID();
+      const results = await env.DB.batch([
+        env.DB.prepare("DELETE FROM retention_policies WHERE organization_id = ? AND record_type = ? RETURNING record_type")
+          .bind(member.organizationId, recordType),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id,
+           outcome, correlation_id, metadata_json)
+          SELECT ?, ?, 'member', ?, 'retention.policy.removed', 'retention_policy',
+                 ?, 'allowed', ?, '{}'
+          WHERE changes() = 1`)
+          .bind(auditId, member.organizationId, member.id, recordType, requestId),
+      ]);
+      if ((results[0]?.results?.length ?? 0) !== 1) return error("RETENTION_POLICY_NOT_FOUND", "The retention policy was not found.", 404, requestId);
+      if (results[1]?.meta?.changes !== 1) return error("RETENTION_POLICY_WRITE_FAILED", "The retention policy was removed but its audit record could not be written.", 500, requestId);
+      return json({ recordType, removed: true }, 200, requestId);
     }
 
     // Export requests create approval records only; this route never executes an export.
