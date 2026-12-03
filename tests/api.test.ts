@@ -81,6 +81,7 @@ describe("HTTP API boundary", () => {
     const database = {
       prepare(sql: string) {
         const query = {
+          sql,
           bind() { return query; },
           async first() { return sql.includes("INSERT INTO api_rate_limits") ? { requestCount: 1 } : null; },
           async all() { return { results: [] }; },
@@ -115,6 +116,7 @@ describe("HTTP API boundary", () => {
     const database = {
       prepare(sql: string) {
         return {
+          sql,
           bind() { return this; },
           async first() { return sql.includes("INSERT INTO api_rate_limits") ? { requestCount: 1 } : null; },
         };
