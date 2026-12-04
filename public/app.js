@@ -239,6 +239,7 @@ function renderCentralPlans(plans) {
 }
 
 function renderRecords(items, label) {
+  $("data-list").setAttribute("aria-busy", "false");
   $("record-count").textContent = `${items.length} ${label.toLowerCase()}`;
   const list = $("data-list");
   list.replaceChildren();
@@ -550,7 +551,15 @@ async function openView(viewName) {
   $("data-eyebrow").textContent = "OFFICE DIRECTORY";
   $("data-title").textContent = config.title;
   $("record-count").textContent = "Loading";
-  $("data-list").textContent = "Loading records…";
+  $("data-list").setAttribute("aria-busy", "true");
+  $("data-list").replaceChildren();
+  for (let index = 0; index < 3; index += 1) {
+    const skeleton = document.createElement("div");
+    skeleton.className = "record-skeleton";
+    skeleton.setAttribute("aria-hidden", "true");
+    skeleton.innerHTML = '<span></span><span></span>';
+    $("data-list").append(skeleton);
+  }
 
   if (!config.endpoint) {
     $("record-count").textContent = "Not connected";
@@ -594,7 +603,24 @@ async function openView(viewName) {
     }
   } catch (error) {
     $("record-count").textContent = "Unavailable";
-    $("data-list").textContent = error.message;
+    $("data-list").setAttribute("aria-busy", "false");
+    const state = document.createElement("div");
+    state.className = "empty-state error-state";
+    const title = document.createElement("strong");
+    title.textContent = error.code === "NOT_FOUND" ? "This module is not connected yet" : "Could not load this section";
+    const detail = document.createElement("p");
+    detail.textContent = error.code === "NOT_FOUND"
+      ? "The workspace API does not currently expose this route. The page is available, but its live data workflow still needs implementation."
+      : error.message || "The request could not be completed. Check your connection and try again.";
+    const route = document.createElement("code");
+    route.textContent = config.endpoint || "Workspace API";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "button button-quiet";
+    retry.textContent = "Try again";
+    retry.addEventListener("click", () => openView(viewName));
+    state.append(title, detail, route, retry);
+    $("data-list").replaceChildren(state);
   }
 }
 
