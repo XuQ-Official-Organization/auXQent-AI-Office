@@ -1,4 +1,4 @@
--- Additive operational schema for the full XûQ Nexus workspace.
+-- Additive operational schema for the full aûXQént AI Office workspace.
 -- All records are tenant-scoped; external execution remains disabled by policy.
 
 CREATE TABLE organization_invitations (

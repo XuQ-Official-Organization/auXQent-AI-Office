@@ -1,4 +1,4 @@
-# XûQ Nexus Security Threat Model
+# aûXQént AI Operations Workspace Security Threat Model
 
 Status: **DRAFT — NOT A SECURITY APPROVAL**
 
@@ -32,7 +32,7 @@ This document records the trust boundaries and minimum controls required before 
 | CSRF | Exact Origin validation for state-changing browser requests | Implemented on many mutation routes; exhaustive route audit remains |
 | Oversized/malformed input | Content-type checks, body limits, strict validation | Implemented on many routes; centralized schema validation and fuzz tests remain |
 | Invitation theft/replay | High-entropy single-use token, hash at rest, email binding, expiry, revocation | Implemented; token delivery is manual and operational handling needs review |
-| Secret leakage | Never store secrets in ordinary D1 rows or return them to the browser; use approved secret bindings | No credentials are currently collected by provider registry; secret lifecycle is not implemented |
+| Secret leakage | Never store secrets in ordinary D1 rows or return them to the browser; use approved secret bindings | AES-256-GCM vault primitives and tenant-bound ciphertext schema are prepared on the provider-readiness branch; no credentials are collected, the vault is not wired to provider routes, and the Worker key is not configured |
 | Prompt injection / agent misuse | Treat external content as untrusted; capability allowlists; approval before side effects | Agent runtime is not implemented; capability metadata is not yet enforced by an agent executor |
 | AI cost escalation | Verified free eligibility, atomic quota reservations, hard limits, no paid fallback | Policy primitives and quota schema exist; provider adapter and atomic ledger enforcement are missing |
 | MCP SSRF / tool abuse | Endpoint allowlist, DNS/IP revalidation, egress restrictions, tool schema validation, approval, kill switch | Registry accepts HTTPS endpoints and rejects common private hosts; no network calls or execution are implemented |
@@ -41,6 +41,10 @@ This document records the trust boundaries and minimum controls required before 
 | XSS | Context-safe rendering, CSP, output encoding | UI generally uses textContent; CSP and automated XSS tests remain |
 | Abuse / brute force | Edge rate limits, account protections, request quotas | Not implemented or verified |
 | Data loss | Backups, restore drills, retention and export verification | Not implemented or verified |
+
+## Provider credential vault status
+
+The provider-readiness branch adds AES-256-GCM encryption/decryption primitives, fresh 96-bit IVs, authenticated organization/provider/credential-kind context, key version checks, strict input bounds, and fail-closed behavior. Migration 0008 adds tenant-bound ciphertext storage with consistency triggers. The helper is not yet connected to provider setup routes. No plaintext credential is stored, no encryption key is configured, and no provider is connected. This is preparation, not security approval or activation.
 
 ## Non-negotiable execution gates
 

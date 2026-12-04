@@ -1,13 +1,13 @@
-# XûQ Nexus Architecture
+# aûXQént AI Office Architecture
 
-**Product:** XûQ Nexus  
+**Product:** aûXQént AI Office  
 **Descriptor:** The AI Office of aûXQént  
 **Parent:** XûQ  
 **Repository:** XuQ-Official-Organization/auXQent-AI-Office
 
 ## 1. Product boundary
 
-XûQ Nexus is not a separate O2San installation. It is an integrated, governed AI Office that belongs to the aûXQént Operations Workspace.
+aûXQént AI Office is not a separate O2San installation. It is an integrated, governed AI Office that belongs to the aûXQént Operations Workspace.
 
 The office provides the human-facing organization, agent rooms, shared knowledge, task coordination, approvals, and operations visibility. The aûXQént backend remains the authority for identity, permissions, task execution, and policy enforcement.
 
@@ -33,7 +33,7 @@ No resource is created or deployed by this architecture document.
 Owner / Authorized Member
         |
         v
-Responsive XûQ Nexus UI
+Responsive aûXQént AI Office UI
         |
         v
 Authenticated API / Session Boundary

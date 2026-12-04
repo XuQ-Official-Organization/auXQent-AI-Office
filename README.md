@@ -1,8 +1,8 @@
-# XûQ Nexus
+# aûXQént AI Office
 
 **The AI Office of aûXQént** · A product of **XûQ**
 
-XûQ Nexus is the integrated, owner-governed AI Operations Workspace. Its full product scope covers Organization, Projects, GitHub, AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and Security.
+aûXQént AI Office is the integrated, owner-governed AI Operations Workspace. Its full product scope covers Organization, Projects, GitHub, AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and Security.
 
 ## Product and operating principles
 
@@ -17,7 +17,7 @@ XûQ Nexus is the integrated, owner-governed AI Operations Workspace. Its full p
 
 **Status: IN PROGRESS — NOT PRODUCTION READY.**
 
-The active implementation branch is `foundation/xuq-nexus-architecture`; the work is tracked in [draft PR #2](https://github.com/XuQ-Official-Organization/auXQent-AI-Office/pull/2).
+The active provider-preparation branch is `feat/provider-ready-disabled`; the work is tracked in [draft PR #3](https://github.com/XuQ-Official-Organization/auXQent-AI-Office/pull/3). The older foundation PR is not the active provider-preparation branch.
 
 The repository includes:
 - Multi-tenant D1 schema and migration validation.
@@ -27,10 +27,12 @@ The repository includes:
 - Shared Brain documents, revisions, research, decisions, and lessons with visibility controls.
 - Internal Messenger, conversation participants, notifications, unread state, and read tracking.
 - Agent directory/configuration surfaces, instruction revisions, and capability metadata.
-- Central Agent plan workspace with strict validation, tenant-scoped draft persistence, revision-guarded editing/cancellation, owner approval, and atomic conversion of approved plans into queued tasks; no task executor is enabled.
-- Automation definitions, run-history read API, and a deduplicated 15-minute schedule tick that creates pending runs behind a default-off feature gate; automation action execution remains disabled.
+- Central Agent plan workspace with strict validation, tenant-scoped draft persistence, revision-guarded editing/cancellation, owner approval, and atomic conversion of approved plans into queued tasks.
+- A bounded, typed task consumer for `artifact.create_text`; it remains disabled by default. Arbitrary code, shell, network, provider, and MCP execution are not supported.
+- Automation definitions, run-history APIs, and a deduplicated 15-minute schedule tick that creates pending runs behind a default-off feature gate; automation action execution remains disabled.
 - Analytics, monitoring, incident records, audit explorer, data-export requests, and AI Office department/room directory.
 - Security controls including CSRF Origin validation, security headers, and a D1-backed mutation rate limiter.
+- AI provider registry, model metadata, encrypted credential storage/revocation preparation, and adapter contracts. Provider credentials are not configured, providers/models remain disabled, and no provider calls are made.
 - CI checks for TypeScript, browser JavaScript syntax, UI selector integrity, SQLite migration schema, and unit/API-boundary tests.
 
 The implementation checklist is the authoritative source for per-module completion and remaining verification: [docs/IMPLEMENTATION-CHECKLIST.md](docs/IMPLEMENTATION-CHECKLIST.md).
@@ -39,19 +41,19 @@ The implementation checklist is the authoritative source for per-module completi
 
 Target platform: Cloudflare Workers + Static Assets + D1. Cloudflare Queues and Workers AI may be added only after free-plan eligibility and quota safeguards are verified. The core workspace must remain usable without AI inference.
 
-`wrangler.example.jsonc` is a template only. It contains placeholders and **must not be deployed as-is**. A real database ID, Access team domain/audience, approved application origin, and environment-specific configuration are required.
+`wrangler.example.jsonc` is a template only. It contains placeholders and **must not be deployed as-is**. A real database ID, Access team domain/audience, approved application origin, and environment-specific configuration are required. The template includes an explicit `previews` block for Wrangler Preview compatibility.
 
 No R2 dependency is assumed. No-card and zero-cost constraints are documented in [docs/FREE-TIER-POLICY.md](docs/FREE-TIER-POLICY.md).
 
 ## Known release blockers
 
 The following capabilities are not yet complete or operationally verified:
-- Active queue consumer and task executor. D1 claim, lease, heartbeat, start, success/failure, retry promotion, and expired-lease recovery primitives are implemented; approved Central Agent plans can enqueue tasks, but queued tasks are not executed. Dedicated dead-letter storage and replay remain.
+- Deployment of the typed Task Engine consumer and live D1 migration/runtime verification; dedicated dead-letter storage and replay remain.
 - AI-generated Central Agent planning, delegation runtime, and authenticated agent execution. Structured validation, draft UI, owner approval, and queued task creation are implemented.
-- Provider invocation adapters with enforced free-tier eligibility, atomic quota reservation/accounting, and safe stop behavior.
+- Vendor-specific provider setup, model discovery, live health checks, runtime inference, verified free-tier eligibility, usage accounting, budget enforcement, and emergency provider kill switch. The provider feature is prepared but deliberately disabled pending owner selection.
 - Automation action interpreter, isolated execution worker, and scheduler activation. The scheduler currently creates pending run records only and is disabled by default.
 - MCP execution runtime, endpoint protections, and per-tool grant enforcement. MCP remains disabled.
-- Export and retention workers, plus automated alert delivery.
+- Export generation/retention operations and automated alert delivery.
 - Comprehensive browser/E2E, cross-tenant isolation, accessibility, and real mobile-device testing.
 - Live D1 migration/application verification, isolated staging validation, and independent security review.
 - Reproducible dependency installation with a committed lockfile.
@@ -76,4 +78,4 @@ The GitHub Actions workflow runs these checks on branch updates. Passing CI veri
 - Do not add or change production secrets/settings without explicit approval.
 - Do not enable paid AI, paid plans, or automatic paid fallbacks.
 - Do not activate external MCP execution without explicit approval and a completed security review.
-- Do not merge PR #2 or claim production release until all checklist gates have evidence and the owner authorizes the release action.
+- Do not merge PR #3 or claim production release until all checklist gates have evidence and the owner authorizes the release action.

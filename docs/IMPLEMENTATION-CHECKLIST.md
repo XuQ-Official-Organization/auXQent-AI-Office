@@ -1,4 +1,4 @@
-# XûQ Nexus — Complete Implementation Checklist
+# aûXQént AI Office — Complete Implementation Checklist
 
 **Rule:** Do not mark an item complete until code, integration, tests, security, and operational verification all pass. Status starts as NOT STARTED unless verified.
 
@@ -83,15 +83,25 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Audit and quota accounting
 
 ## I. AI Providers
-- [ ] Provider registry — IN PROGRESS; owner-only provider/model registration and read UI; entries remain disabled and free-tier unverified, with no credential storage or provider adapter.
-- [ ] Model capability metadata — IN PROGRESS; provider/model metadata is exposed read-only; verified free-tier evidence and configuration workflow remain.
-- [ ] Free-tier eligibility verification
-- [ ] Daily quota accounting — IN PROGRESS; atomic tenant/provider/model/day request reservation helper with a hard-cap conditional upsert and unit tests; provider invocation integration, token-unit accounting, and owner-configured verified limits remain.
-- [ ] Request and output limits
-- [ ] Safe fallback to non-AI workflow only
-- [ ] No paid-provider fallback
-- [ ] AI usage audit and privacy controls
-
+- [x] Organization-scoped provider registry and owner-only registration UI/API; providers default disabled.
+- [x] Provider/model metadata registry and bounded model output settings; models default disabled and free eligibility remains unverified.
+- [x] Atomic daily quota reservation helper with hard-cap conditional upsert and unit tests.
+- [x] Provider-neutral credential vault primitives using AES-256-GCM, fresh 96-bit IVs, tenant/provider/credential-kind authenticated context, key versioning, strict input bounds, and fail-closed behavior.
+- [x] Provider adapter contracts for health checks, model discovery, inference, model capability metadata, usage metadata, and bounded request inputs; registry starts empty and does not activate or call providers.
+- [x] Adapter registry tests cover empty/disabled state, duplicate and malformed keys, and no implicit network or inference calls.
+- [x] Migration 0008 defines organization-bound encrypted credential storage with provider ownership triggers; migration is not applied to production.
+- [x] Vault unit tests cover round-trip, tenant/provider context binding, IV uniqueness, missing/malformed keys, size limits, key versions, and tamper rejection.
+- [x] Owner-only provider credential API and UI can encrypt/store credentials and revoke them; only credential status metadata is returned, plaintext is never returned, and provider/model execution remains disabled. Requires the Worker-only encryption secret before any credential can be stored.
+- [x] Provider credential API boundary tests cover owner-only configuration, encrypted storage response redaction, and the invariant that storing a credential does not enable the provider; GitHub Actions Verify passed at `540d868f` with 155 tests across 14 files, TypeScript, browser JavaScript syntax, UI integrity, and ephemeral SQLite migration validation.
+- [ ] Browser/E2E credential workflow tests and real D1 migration validation remain pending; no credential has been stored and migration 0008 is not applied.
+- [ ] Provider selection and vendor-specific OAuth/API-key flows — deliberately deferred until owner chooses a provider.
+- [ ] Provider/model discovery and live health checks — deliberately deferred until provider selection and explicit owner authorization.
+- [ ] Runtime inference adapters, routing, retries, and safe fallback — deliberately disabled pending provider selection, quota policy, security review, and separate activation approval.
+- [ ] Token-level usage accounting, verified quota limits, budget caps, cost controls, and provider-specific rate-limit handling.
+- [x] Owner-only credential revocation marks the record revoked and erases stored ciphertext/IV with an audit record; vendor-side token revocation and key rotation remain deferred until provider selection.
+- [ ] Emergency provider kill switch and verified provider/model disable enforcement.
+- [ ] AI usage audit, privacy controls, prompt/data retention rules, and redaction tests.
+- [ ] No paid-provider fallback; no provider may be selected or activated automatically.
 ## J. MCP
 - [ ] MCP server registry — IN PROGRESS; owner-only server/tool registration and registry UI; servers/tools remain disabled, with no network connection or external execution.
 - [ ] Tool manifest and schema validation
@@ -143,6 +153,12 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Owner approval for production changes
 - [ ] Production deployment (requires separate explicit approval)
 - [ ] Post-deployment verification (requires deployment approval)
+
+- [x] Added owner-only provider credential revocation API regression coverage. The test verifies tenant-scoped ciphertext/IV erasure, revoked status, conditional audit-event creation, and the invariant that provider execution remains disabled. GitHub Actions Verify run #997 passed for commit `32441cbd02ebff7ef908021c14ca13987f1b604e`: TypeScript, browser JavaScript syntax, UI integrity (295 unique HTML IDs; 261 literal JavaScript ID references), all 8 SQLite migration schema checks, and all 156 tests across 14 files. Repository-level verification only; migration 0008 is not applied to live D1 and no provider credential is configured.
+
+- [x] Strengthened provider credential revocation regression coverage to assert the exact tenant/provider/kind parameters used by the ciphertext-erasure update and to verify that a missing active credential produces no audit event and returns not found. GitHub Actions Verify run #1000 passed for commit `010f4e3fd9e7a1d33abceea53b42380ab26a331e`: TypeScript, browser JavaScript syntax, UI integrity, all 8 SQLite migration schema checks, and all 157 tests across 14 files. Repository-level verification only; live D1 migration 0008 remains unapplied and provider execution remains disabled.
+
+- [x] Added fail-closed provider-vault and cross-origin credential-write regression tests: missing encryption key returns 503 without any credential write, and a foreign origin is rejected before provider lookup. Verify run #1001 passed for commit `1c42906e8008ad4a37de571bf4039295b53c14ca`: TypeScript, JavaScript syntax, UI integrity, all 8 SQLite migration schema checks, and all 159 tests across 14 files. Repository-level verification only; live D1 migration 0008 remains unapplied and provider execution remains disabled.
 
 ## Current verified status
 
@@ -228,3 +244,8 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Added owner-only retention policy API endpoints to list, upsert, and remove allowlisted `notifications` and `metric_snapshots` policies. Writes require same-origin JSON, bounded request size, strict exact-field validation, 1–3650 day limits, the existing member write rate limiter, tenant-scoped D1 writes, and audit events. Added API tests for list scoping, owner-only authorization, upsert, invalid record types, and audited removal. CI Verify #887 and #891 passed for the implementation and authorization tests. No live retention policy has been written and the cleanup feature flag remains false.
 - [x] Added the first bounded Task Engine consumer for the explicit `artifact.create_text` action only. Central Agent plans now validate and persist this typed action; claims require active organization, active same-tenant assigned agent, and explicit `task.artifact.create_text` capability. The scheduled consumer is guarded by `TASK_EXECUTION_ENABLED=false`, creates tenant-scoped artifacts with SHA-256 provenance and a unique task-scoped idempotency key, and uses fresh timestamps for lease enforcement and lifecycle completion. Arbitrary commands, network requests, AI provider calls, and MCP are not executed. Regression tests cover successful artifact creation, rejection of malformed/unsafe payloads, bounded work, and plan-to-queue action persistence. CI Verify #936 and #937 passed for commit `dc69f7941cfa8c9f962a5855ab3220e897dd5d48` (TypeScript, browser JS syntax, UI integrity, SQLite migration validation, and unit tests). This is repository-level verification only; migration 0007 has not been applied to D1, worker/Cron is not deployed, and the feature flag remains false.
 - [x] Added a versioned, strict allowlist for typed Central Agent task actions. `artifact.create_text` is the only executable action; manual tasks remain non-executable, unknown fields and arbitrary shell/network action types are rejected, and the action is persisted only after owner approval. CI Verify #936/#937 passed for commit `dc69f7941cfa8c9f962a5855ab3220e897dd5d48`.
+
+
+- [x] Added a provider-neutral, pure fail-closed execution preflight gate and six regression tests covering default-off behavior, explicit enablement, kill-switch precedence, provider/model/credential/adapter eligibility, paid/unverified model denial, output bounds, daily quota, and budget checks. The gate performs no credential access, quota reservation, adapter invocation, or network request and is not wired to any runtime route or scheduler. Verify run for commit `eb3b8682fd1a713ed6a3fa4e42e18104134c893d` passed TypeScript and all **165 tests across 15 files**; Repository Security (secret scanning and dependency audit) also passed. Cloudflare Workers Builds failed separately and remains an infrastructure/configuration blocker. This does not complete live kill-switch enforcement, atomic quota/budget reservation, provider invocation, or production readiness.
+
+- [ ] Resolve Cloudflare Workers Builds safely. Read-only inspection on 2026-12-05 found the connected build branch still points to a legacy-named foundation branch, the repo contains only the example Wrangler config (no actual `wrangler.jsonc`/`wrangler.toml`), and the deployed Worker D1 binding points to a legacy-named database reported with zero tables. Agent Lee has been asked to inspect the intended canonical branch/config and preview isolation. Do not bind previews to production D1, create/rename/migrate resources, or change Cloudflare settings without owner approval.

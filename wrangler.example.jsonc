@@ -1,9 +1,12 @@
 {
   // Template only. Do not deploy until an owner-approved D1 database exists
   // and its real database_id has been inserted into a reviewed wrangler.jsonc.
-  "name": "xuq-nexus",
+  "name": "auxqent-ai-office",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-02",
+  // Cloudflare Workers Builds runs Wrangler Preview for this branch.
+  // Keep previews explicit; this does not enable runtime execution or deployment.
+  "previews": {},
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -15,7 +18,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "xuq-nexus-db",
+      "database_name": "auxqent-ai-office-db",
       "database_id": "REPLACE_ONLY_AFTER_EXPLICIT_RESOURCE_APPROVAL",
       "migrations_dir": "db/migrations"
     }

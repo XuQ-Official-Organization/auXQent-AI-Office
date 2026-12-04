@@ -1,8 +1,8 @@
 {
-  "name": "xuq-nexus-ai-office",
+  "name": "auxqent-ai-office",
   "version": "0.1.0",
   "private": true,
-  "description": "XûQ Nexus — the integrated AI Office of aûXQént",
+  "description": "aûXQént AI Office — AI Operations Workspace",
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",

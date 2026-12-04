@@ -8,6 +8,7 @@ import { scheduleDueAutomations, type AutomationSchedulerDatabase } from "./auto
 import { cancelPendingAutomationRun, recoverExpiredAutomationRuns, type AutomationRunDatabase } from "./automation-runs";
 import { purgeExpiredRetentionData, validateRetentionPolicyInput, type RetentionDatabase } from "./retention";
 import { runTaskExecutionTick } from "./task-executor";
+import { encryptProviderCredential } from "./provider-vault";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -1387,10 +1388,89 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return json({ model: { id, providerId, modelKey, displayName, enabled: false, freeEligible: false, maxOutputTokens } }, 201, requestId);
     }
 
+    const providerCredentialMatch = url.pathname.match(/^\/api\/providers\/([^/]+)\/credentials$/);
+    if (providerCredentialMatch && request.method === "POST") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (member.role !== "owner") return error("OWNER_REQUIRED", "Only the organization owner may configure provider credentials.", 403, requestId);
+      if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) return error("CONTENT_TYPE_REQUIRED", "Send provider credentials as application/json.", 415, requestId);
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 20_000) return error("BODY_TOO_LARGE", "The credential request exceeds the 20 KB limit.", 413, requestId);
+      let input: Record<string, unknown>;
+      try {
+        const parsed: unknown = JSON.parse(rawBody);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return error("INVALID_BODY", "The request body must be a JSON object.", 400, requestId);
+        input = parsed as Record<string, unknown>;
+      } catch {
+        return error("INVALID_JSON", "The request body is not valid JSON.", 400, requestId);
+      }
+      const credentialKind = typeof input.credentialKind === "string" ? input.credentialKind : "";
+      const secret = typeof input.secret === "string" ? input.secret : "";
+      if (!["api_key", "oauth_refresh_token", "installation_reference"].includes(credentialKind) ||
+          !secret || secret.length > 16_384) return error("INVALID_PROVIDER_CREDENTIAL", "Provide a supported credential kind and a credential value within the allowed limit.", 400, requestId);
+      const providerId = providerCredentialMatch[1]!;
+      const provider = await env.DB.prepare("SELECT id FROM ai_providers WHERE id = ? AND organization_id = ?")
+        .bind(providerId, member.organizationId).first<{ id: string }>();
+      if (!provider) return error("PROVIDER_NOT_FOUND", "The provider was not found in this organization.", 404, requestId);
+      let encrypted: Awaited<ReturnType<typeof encryptProviderCredential>>;
+      try {
+        encrypted = await encryptProviderCredential(env, { organizationId: member.organizationId, providerId, credentialKind }, secret);
+      } catch (cause) {
+        const code = cause instanceof Error ? cause.message : "PROVIDER_VAULT_UNAVAILABLE";
+        return error(code, "Provider credential storage is unavailable or the encryption key is invalid.", 503, requestId);
+      }
+      const credentialId = crypto.randomUUID();
+      const results = await env.DB.batch([
+        env.DB.prepare(`INSERT INTO ai_provider_credentials
+          (id, organization_id, provider_id, credential_kind, ciphertext, iv, key_version, status, created_by)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'configured', ?)
+          ON CONFLICT (organization_id, provider_id, credential_kind) DO UPDATE SET
+            ciphertext = excluded.ciphertext, iv = excluded.iv, key_version = excluded.key_version,
+            status = 'configured', created_by = excluded.created_by,
+            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`)
+          .bind(credentialId, member.organizationId, providerId, credentialKind, encrypted.ciphertext, encrypted.iv, encrypted.keyVersion, member.id),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          SELECT ?, ?, 'member', ?, 'provider.credential.configure', 'ai_provider', ?, 'allowed', ?, ?
+          WHERE EXISTS (SELECT 1 FROM ai_provider_credentials
+            WHERE organization_id = ? AND provider_id = ? AND credential_kind = ? AND status = 'configured')`)
+          .bind(crypto.randomUUID(), member.organizationId, member.id, providerId, requestId,
+            JSON.stringify({ credentialKind, encrypted: true, providerEnabled: false }),
+            member.organizationId, providerId, credentialKind),
+      ]);
+      if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
+        return error("PROVIDER_CREDENTIAL_WRITE_FAILED", "The credential could not be stored with its audit record.", 500, requestId);
+      }
+      return json({ credential: { providerId, credentialKind, status: "configured", encrypted: true }, providerEnabled: false }, 200, requestId);
+    }
+
+    const providerCredentialRevokeMatch = url.pathname.match(/^\/api\/providers\/([^/]+)\/credentials\/([^/]+)$/);
+    if (providerCredentialRevokeMatch && request.method === "DELETE") {
+      const expectedOrigin = env.APP_ORIGIN || url.origin;
+      if (request.headers.get("origin") !== expectedOrigin) return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
+      if (member.role !== "owner") return error("OWNER_REQUIRED", "Only the organization owner may revoke provider credentials.", 403, requestId);
+      const providerId = providerCredentialRevokeMatch[1]!;
+      const credentialKind = providerCredentialRevokeMatch[2]!;
+      if (!["api_key", "oauth_refresh_token", "installation_reference"].includes(credentialKind)) return error("INVALID_PROVIDER_CREDENTIAL_KIND", "The credential kind is not supported.", 400, requestId);
+      const results = await env.DB.batch([
+        env.DB.prepare(`UPDATE ai_provider_credentials SET ciphertext = '', iv = '', status = 'revoked',
+          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+          WHERE organization_id = ? AND provider_id = ? AND credential_kind = ? AND status <> 'revoked'`)
+          .bind(member.organizationId, providerId, credentialKind),
+        env.DB.prepare(`INSERT INTO audit_events
+          (id, organization_id, actor_type, actor_id, action, target_type, target_id, outcome, correlation_id, metadata_json)
+          SELECT ?, ?, 'member', ?, 'provider.credential.revoke', 'ai_provider', ?, 'allowed', ?, ?
+          WHERE changes() = 1`)
+          .bind(crypto.randomUUID(), member.organizationId, member.id, providerId, requestId, JSON.stringify({ credentialKind, secretErased: true })),
+      ]);
+      if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) return error("PROVIDER_CREDENTIAL_NOT_FOUND", "An active credential of that kind was not found for this provider.", 404, requestId);
+      return json({ credential: { providerId, credentialKind, status: "revoked" }, providerEnabled: false }, 200, requestId);
+    }
+
     if (url.pathname === "/api/providers" && request.method === "GET") {
       const policy = evaluatePolicy({ actorId: member.id, role: member.role, action: "provider.read" });
       if (policy.effect !== "allow") return error("POLICY_DENIED", policy.reason, 403, requestId);
-      const [providers, models, usage] = await Promise.all([
+      const [providers, models, usage, credentials] = await Promise.all([
         env.DB.prepare("SELECT id, provider_key AS providerKey, display_name AS displayName, enabled, free_eligible AS freeEligible, eligibility_checked_at AS eligibilityCheckedAt, created_at AS createdAt FROM ai_providers WHERE organization_id = ? ORDER BY display_name").bind(member.organizationId).all(),
         env.DB.prepare(`SELECT m.id, m.provider_id AS providerId, p.provider_key AS providerKey, m.model_key AS modelKey,
           m.display_name AS displayName, m.enabled, m.free_eligible AS freeEligible, m.max_output_tokens AS maxOutputTokens
@@ -1400,8 +1480,10 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
           SUM(input_units) AS inputUnits, SUM(output_units) AS outputUnits
           FROM ai_quota_daily WHERE organization_id = ? AND usage_day >= date('now','-30 days')
           GROUP BY provider_key, model_key ORDER BY provider_key, model_key`).bind(member.organizationId).all(),
+        env.DB.prepare(`SELECT provider_id AS providerId, credential_kind AS credentialKind, status, updated_at AS updatedAt
+          FROM ai_provider_credentials WHERE organization_id = ? ORDER BY provider_id, credential_kind`).bind(member.organizationId).all(),
       ]);
-      return json({ items: providers.results, models: models.results, usage: usage.results, executionEnabled: false }, 200, requestId);
+      return json({ items: providers.results, models: models.results, usage: usage.results, credentials: credentials.results, executionEnabled: false }, 200, requestId);
     }
 
     if (url.pathname === "/api/mcp/servers" && request.method === "POST") {
@@ -3213,7 +3295,7 @@ export default {
           for (const organization of organizations.results || []) {
             try {
               const result = await runTaskExecutionTick(
-                env.DB, organization.id, "xuq-nexus-task-worker", new Date().toISOString(), 5,
+                env.DB, organization.id, "auxqent-ai-office-task-worker", new Date().toISOString(), 5,
               );
               claimed += result.claimed;
               completed += result.completed;

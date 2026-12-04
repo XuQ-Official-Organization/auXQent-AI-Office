@@ -265,7 +265,7 @@ function renderRecords(items, label) {
       : item.decision || item.lesson || item.description || item.purpose || item.category || item.createdAt || item.created_at || "";
     if (item.rationale) meta.textContent += ` · Rationale: ${item.rationale}`;
     if (activeView === "security") meta.textContent = [item.outcome, item.actorType, item.actorId, item.createdAt].filter(Boolean).join(" · ");
-    if (activeView === "providers") meta.textContent = item.recordType === "model" ? [`Model: ${item.modelKey}`, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified", `Max output: ${item.maxOutputTokens}`].join(" · ") : [item.providerKey, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified"].filter(Boolean).join(" · ");
+    if (activeView === "providers") meta.textContent = item.recordType === "model" ? [`Model: ${item.modelKey}`, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified", `Max output: ${item.maxOutputTokens}`].join(" · ") : [item.providerKey, item.freeEligible ? "Free eligibility marked" : "Free eligibility unverified", ...(item.credentialStatuses || []).map((credential) => `${credential.credentialKind}: ${credential.status}`)].filter(Boolean).join(" · ");
     if (activeView === "mcp") meta.textContent = item.recordType === "tool" ? [`Tool: ${item.toolKey}`, item.serverName, item.requiresApproval ? "Approval required" : "Approval not marked"].filter(Boolean).join(" · ") : item.endpoint || "";
     if (activeView === "offices") meta.textContent = item.recordType === "room" ? `Room · ${item.roomType} · ${item.departmentName || "No department"} · ${item.agentName || "No agent assigned"}` : `Department · ${item.description || ""} · Lead: ${item.leadAgentName || "Unassigned"}`;
     if (activeView === "incidents") meta.textContent = [item.severity, item.source, item.createdAt].filter(Boolean).join(" · ");
@@ -322,6 +322,22 @@ function renderRecords(items, label) {
       row.append(revoke);
     }
     if (activeView === "providers" && item.recordType !== "model" && item.id && currentMember?.role === "owner") {
+      const configureCredential = document.createElement("button");
+      configureCredential.type = "button";
+      configureCredential.className = "record-action";
+      configureCredential.dataset.providerCredential = item.id;
+      configureCredential.textContent = "Configure credential";
+      row.append(configureCredential);
+      for (const credential of item.credentialStatuses || []) {
+        if (credential.status !== "configured") continue;
+        const revokeCredential = document.createElement("button");
+        revokeCredential.type = "button";
+        revokeCredential.className = "record-action reject";
+        revokeCredential.dataset.providerCredentialRevoke = item.id;
+        revokeCredential.dataset.credentialKind = credential.credentialKind;
+        revokeCredential.textContent = `Revoke ${credential.credentialKind}`;
+        row.append(revokeCredential);
+      }
       const addModel = document.createElement("button");
       addModel.type = "button";
       addModel.className = "record-action";
@@ -517,7 +533,7 @@ async function openView(viewName) {
     if (viewName === "providers") {
       const data = await api("/api/providers");
       renderRecords([
-        ...(data.items || []).map((item) => ({ ...item, recordType: "provider" })),
+        ...(data.items || []).map((item) => ({ ...item, recordType: "provider", credentialStatuses: (data.credentials || []).filter((credential) => credential.providerId === item.id) })),
         ...(data.models || []).map((item) => ({ ...item, recordType: "model" }))
       ], "Providers and models");
     } else if (viewName === "mcp") {
@@ -774,6 +790,63 @@ $("conversation-message-form").addEventListener("submit", async (event) => {
     await loadConversationMessages();
   } catch (error) {
     $("conversation-message-error").textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("data-list").addEventListener("click", async (event) => {
+  const configure = event.target.closest("button[data-provider-credential]");
+  if (configure) {
+    $("provider-credential-form").reset();
+    $("provider-credential-id").value = configure.dataset.providerCredential || "";
+    $("provider-credential-error").textContent = "";
+    $("provider-credential-dialog").showModal();
+    $("provider-credential-secret").focus();
+    return;
+  }
+  const revoke = event.target.closest("button[data-provider-credential-revoke]");
+  if (revoke) {
+    const providerId = revoke.dataset.providerCredentialRevoke;
+    const credentialKind = revoke.dataset.credentialKind;
+    if (!providerId || !credentialKind || !window.confirm(`Revoke the stored ${credentialKind} credential? This does not change provider activation.`)) return;
+    revoke.disabled = true;
+    try {
+      const response = await fetch(`/api/providers/${encodeURIComponent(providerId)}/credentials/${encodeURIComponent(credentialKind)}`, {
+        method: "DELETE", credentials: "same-origin", headers: { "accept": "application/json" }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error?.message || "Credential revocation failed.");
+      setNotice("Credential revoked", "Stored ciphertext was erased. The provider remains disabled.", "success");
+      await openView("providers");
+    } catch (error) {
+      setNotice("Credential revocation failed", error.message, "error");
+      revoke.disabled = false;
+    }
+  }
+});
+$("close-provider-credential").addEventListener("click", () => $("provider-credential-dialog").close());
+$("cancel-provider-credential").addEventListener("click", () => $("provider-credential-dialog").close());
+$("provider-credential-dialog").addEventListener("close", () => $("provider-credential-form").reset());
+$("provider-credential-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = $("submit-provider-credential");
+  submit.disabled = true;
+  $("provider-credential-error").textContent = "";
+  try {
+    const providerId = $("provider-credential-id").value;
+    const response = await fetch(`/api/providers/${encodeURIComponent(providerId)}/credentials`, {
+      method: "POST", credentials: "same-origin",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ credentialKind: $("provider-credential-kind").value, secret: $("provider-credential-secret").value })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result?.error?.message || "Credential could not be encrypted and stored.");
+    $("provider-credential-dialog").close();
+    $("provider-credential-form").reset();
+    setNotice("Credential stored encrypted", "The provider remains disabled; no connection or AI request was made.", "success");
+    await openView("providers");
+  } catch (error) {
+    $("provider-credential-error").textContent = error.message;
   } finally {
     submit.disabled = false;
   }
@@ -1669,7 +1742,7 @@ $("bootstrap-button").addEventListener("click", async () => {
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result?.error?.message || "Workspace initialization failed.");
     button.hidden = true;
-    setNotice("XûQ Nexus initialized", "The owner workspace and inactive agent roster were created. No AI or external tools were activated.", "success");
+    setNotice("aûXQént AI Office initialized", "The owner workspace and inactive agent roster were created. No AI or external tools were activated.", "success");
     await refresh();
   } catch (error) {
     setNotice("Workspace initialization blocked", error.message, "error");

@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#10131b">
-  <meta name="description" content="XûQ Nexus — the integrated AI Office of aûXQént.">
-  <title>XûQ Nexus · AI Office</title>
+  <meta name="description" content="aûXQént AI Office — the integrated AI Office of aûXQént.">
+  <title>aûXQént AI Office · AI Office</title>
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Main navigation">
-      <a class="brand" href="/" aria-label="XûQ Nexus home">
+      <a class="brand" href="/" aria-label="aûXQént AI Office home">
         <span class="brand-mark">X</span>
-        <span><strong>XûQ Nexus</strong><small>AI OFFICE · aûXQént</small></span>
+        <span><strong>aûXQént AI Office</strong><small>AI OFFICE · aûXQént</small></span>
       </a>
       <div class="workspace-label">WORKSPACE</div>
       <nav class="nav-list">
@@ -58,7 +58,7 @@
       <section class="page-heading">
         <div>
           <p class="eyebrow">THE AI OFFICE OF aûXQént</p>
-          <h1 id="page-title">Good evening. Welcome to Nexus.</h1>
+          <h1 id="page-title">Good evening. Welcome to aûXQént AI Office.</h1>
           <p id="page-subtitle">One coordinated office for people, agents, knowledge, and work.</p>
         </div>
         <div class="heading-actions">
@@ -316,7 +316,7 @@
       </dialog>
 
       <footer class="page-footer">
-        <span>XûQ Nexus</span><span>Governed intelligence. Coordinated execution.</span><span>Build foundation · Not yet production-ready</span>
+        <span>aûXQént AI Office</span><span>Governed intelligence. Coordinated execution.</span><span>Build foundation · Not yet production-ready</span>
       </footer>
     </main>
   </div>
@@ -387,8 +387,21 @@
           <div class="panel-heading"><div><p class="eyebrow">AI PROVIDERS</p><h2 id="provider-dialog-title">Register provider</h2></div><button type="button" class="icon-button" id="close-provider-dialog" aria-label="Close">×</button></div>
           <label class="field-label" for="provider-key">Provider key</label><input id="provider-key" maxlength="64" pattern="[a-z0-9][a-z0-9._-]{1,63}" required placeholder="provider-key">
           <label class="field-label" for="provider-display-name">Display name</label><input id="provider-display-name" maxlength="120" required>
-          <p class="subtle-label">New providers are always disabled and marked free-tier unverified. No credentials are collected or stored here.</p>
+          <p class="subtle-label">New providers are always disabled and marked free-tier unverified. Credentials are configured separately through the owner-only encrypted credential flow. Providers remain disabled.</p>
           <div class="modal-actions"><button type="submit" class="button button-primary" id="submit-provider">Register provider</button></div><p id="provider-form-error" class="form-error" role="alert"></p>
+        </form>
+      </dialog>
+      <dialog id="provider-credential-dialog" class="modal" aria-labelledby="provider-credential-title">
+        <form id="provider-credential-form" class="modal-card">
+          <div class="panel-heading"><div><p class="eyebrow">AI PROVIDERS</p><h2 id="provider-credential-title">Configure encrypted credential</h2></div><button type="button" class="icon-button" id="close-provider-credential" aria-label="Close">×</button></div>
+          <input type="hidden" id="provider-credential-id">
+          <label class="field-label" for="provider-credential-kind">Credential type</label>
+          <select id="provider-credential-kind"><option value="api_key">API key</option><option value="oauth_refresh_token">OAuth refresh token</option><option value="installation_reference">Installation reference</option></select>
+          <label class="field-label" for="provider-credential-secret">Credential value</label>
+          <input id="provider-credential-secret" type="password" maxlength="16384" autocomplete="new-password" spellcheck="false" required>
+          <p class="subtle-label">Stored encrypted server-side. The value is never displayed again. This does not connect, enable, or call the provider. The Worker encryption secret must be configured first.</p>
+          <div class="modal-actions"><button type="button" class="button button-quiet" id="cancel-provider-credential">Cancel</button><button type="submit" class="button button-primary" id="submit-provider-credential">Store encrypted credential</button></div>
+          <p id="provider-credential-error" class="form-error" role="alert"></p>
         </form>
       </dialog>
       <dialog id="model-dialog" class="modal" aria-labelledby="model-dialog-title">
