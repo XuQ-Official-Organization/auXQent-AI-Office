@@ -5,6 +5,7 @@ export interface Env {
   ACCESS_AUD: string;
   OWNER_EMAIL: string;
   APP_ORIGIN?: string;
+  PROVIDER_CREDENTIAL_ENCRYPTION_KEY?: string;
   TASK_EXECUTION_ENABLED?: string;
   TASK_MAINTENANCE_ENABLED?: string;
   AUTOMATION_SCHEDULER_ENABLED?: string;
