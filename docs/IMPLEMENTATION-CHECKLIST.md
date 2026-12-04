@@ -154,6 +154,8 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Production deployment (requires separate explicit approval)
 - [ ] Post-deployment verification (requires deployment approval)
 
+- [x] Added owner-only provider credential revocation API regression coverage. The test verifies tenant-scoped ciphertext/IV erasure, revoked status, conditional audit-event creation, and the invariant that provider execution remains disabled. GitHub Actions Verify run #997 passed for commit `32441cbd02ebff7ef908021c14ca13987f1b604e`: TypeScript, browser JavaScript syntax, UI integrity (295 unique HTML IDs; 261 literal JavaScript ID references), all 8 SQLite migration schema checks, and all 156 tests across 14 files. Repository-level verification only; migration 0008 is not applied to live D1 and no provider credential is configured.
+
 ## Current verified status
 
 - [x] Verification workflow now queues runs instead of cancelling an in-progress check when another commit is pushed; CI run #668 passed for commit `8ea9727a` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
