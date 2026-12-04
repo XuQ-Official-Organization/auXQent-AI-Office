@@ -1,4 +1,4 @@
-# XûQ Nexus — Complete Implementation Checklist
+# aûXQént AI Office — Complete Implementation Checklist
 
 **Rule:** Do not mark an item complete until code, integration, tests, security, and operational verification all pass. Status starts as NOT STARTED unless verified.
 
