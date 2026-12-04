@@ -50,9 +50,15 @@ describe("AI provider execution preflight gate", () => {
     expect(evaluateProviderExecutionGate(env, { ...ready, adapterRegistered: false })).toMatchObject({ code: "ADAPTER_UNAVAILABLE" });
   });
 
-  it("rejects unverified or paid models unless a separate paid-provider flag is enabled", () => {
+  it("always rejects unverified models and requires a separate flag for explicitly paid models", () => {
     const env = { AI_PROVIDER_EXECUTION_ENABLED: "true" };
-    const paidModel = { ...model, freeEligibility: "unverified" as const };
+    const unverifiedModel = { ...model, freeEligibility: "unverified" as const };
+    const paidModel = { ...model, freeEligibility: "paid" as const };
+    expect(evaluateProviderExecutionGate(env, { ...ready, model: unverifiedModel })).toMatchObject({ code: "MODEL_ELIGIBILITY_UNVERIFIED" });
+    expect(evaluateProviderExecutionGate({
+      ...env,
+      AI_PROVIDER_ALLOW_PAID: "true",
+    }, { ...ready, model: unverifiedModel })).toMatchObject({ code: "MODEL_ELIGIBILITY_UNVERIFIED" });
     expect(evaluateProviderExecutionGate(env, { ...ready, model: paidModel })).toMatchObject({ code: "PAID_PROVIDER_NOT_ALLOWED" });
     expect(evaluateProviderExecutionGate({
       ...env,
