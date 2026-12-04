@@ -5,7 +5,7 @@ export interface ProviderCredentialVaultEnv {
 export interface EncryptedProviderCredential {
   ciphertext: string;
   iv: string;
-  keyVersion: 1;
+  keyVersion: number;
 }
 
 const encoder = new TextEncoder();
@@ -19,6 +19,12 @@ function decodeBase64(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
+function toArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(value.byteLength);
+  copy.set(value);
+  return copy.buffer;
+}
+
 function encodeBase64(value: Uint8Array): string {
   let binary = "";
   for (const byte of value) binary += String.fromCharCode(byte);
@@ -30,12 +36,12 @@ async function importVaultKey(env: ProviderCredentialVaultEnv): Promise<CryptoKe
   if (!encoded) throw new Error("PROVIDER_VAULT_UNAVAILABLE");
   const raw = decodeBase64(encoded);
   if (raw.byteLength !== 32) throw new Error("PROVIDER_VAULT_KEY_INVALID");
-  return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
-function additionalData(organizationId: string, providerId: string, credentialKind: string): Uint8Array {
+function additionalData(organizationId: string, providerId: string, credentialKind: string): ArrayBuffer {
   if (!organizationId || !providerId || !credentialKind) throw new Error("PROVIDER_VAULT_CONTEXT_INVALID");
-  return encoder.encode(["xuq-ai-provider-credential-v1", organizationId, providerId, credentialKind].join(":"));
+  return toArrayBuffer(encoder.encode(["xuq-ai-provider-credential-v1", organizationId, providerId, credentialKind].join(":")));
 }
 
 export async function encryptProviderCredential(
@@ -49,9 +55,9 @@ export async function encryptProviderCredential(
   const key = await importVaultKey(env);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: additionalData(context.organizationId, context.providerId, context.credentialKind), tagLength: 128 },
+    { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: additionalData(context.organizationId, context.providerId, context.credentialKind), tagLength: 128 },
     key,
-    encoder.encode(secret),
+    toArrayBuffer(encoder.encode(secret)),
   );
   return { ciphertext: encodeBase64(new Uint8Array(encrypted)), iv: encodeBase64(iv), keyVersion: 1 };
 }
@@ -68,9 +74,9 @@ export async function decryptProviderCredential(
   if (iv.byteLength !== 12 || ciphertext.byteLength < 17) throw new Error("PROVIDER_CREDENTIAL_INVALID");
   try {
     const plaintext = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv, additionalData: additionalData(context.organizationId, context.providerId, context.credentialKind), tagLength: 128 },
+      { name: "AES-GCM", iv: toArrayBuffer(iv), additionalData: additionalData(context.organizationId, context.providerId, context.credentialKind), tagLength: 128 },
       key,
-      ciphertext,
+      toArrayBuffer(ciphertext),
     );
     return decoder.decode(plaintext);
   } catch {
