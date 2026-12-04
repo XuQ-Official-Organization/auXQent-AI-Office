@@ -1625,4 +1625,63 @@ describe("HTTP API boundary", () => {
     expect(statements.some(sql => sql.includes("UPDATE central_agent_plans"))).toBe(false);
   });
 
+
+  it("stores provider credentials encrypted for the owner without enabling the provider or returning plaintext", async () => {
+    const statements: Array<{ sql: string; values: unknown[] }> = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
+          async first<T>() {
+            if (sql.includes("api_rate_limits")) return { requestCount: 1 } as T;
+            if (sql.includes("FROM ai_providers")) return { id: "provider-1" } as T;
+            return null;
+          },
+        };
+        return query;
+      },
+      async batch(queries: Array<{ sql?: string }>) {
+        expect(queries[0]?.sql).toContain("INSERT INTO ai_provider_credentials");
+        expect(queries[1]?.sql).toContain("provider.credential.configure");
+        return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+      },
+    };
+    const secret = "test-provider-secret-never-return-this";
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/providers/provider-1/credentials", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ credentialKind: "api_key", secret }),
+      }),
+      {
+        APP_ORIGIN: "https://nexus.example.test",
+        PROVIDER_CREDENTIAL_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        DB: database,
+      } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const responseText = await response.text();
+    expect(responseText).not.toContain(secret);
+    expect(responseText).toContain('"providerEnabled":false');
+    expect(statements.some(statement => statement.sql.includes("FROM ai_providers") && statement.values.includes("org-1"))).toBe(true);
+  });
+
+  it("rejects non-owner provider credential configuration before database access", async () => {
+    const { requireMember } = await import("../src/auth");
+    vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "admin" });
+    const prepare = vi.fn();
+    const response = await worker.fetch(
+      new Request("https://nexus.example.test/api/providers/provider-1/credentials", {
+        method: "POST",
+        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ credentialKind: "api_key", secret: "not-a-real-key" }),
+      }),
+      { APP_ORIGIN: "https://nexus.example.test", DB: { prepare } } as never,
+      context,
+    );
+    expect(response.status).toBe(403);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
 });
