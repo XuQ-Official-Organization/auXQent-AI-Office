@@ -158,6 +158,8 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 
 - [x] Strengthened provider credential revocation regression coverage to assert the exact tenant/provider/kind parameters used by the ciphertext-erasure update and to verify that a missing active credential produces no audit event and returns not found. GitHub Actions Verify run #1000 passed for commit `010f4e3fd9e7a1d33abceea53b42380ab26a331e`: TypeScript, browser JavaScript syntax, UI integrity, all 8 SQLite migration schema checks, and all 157 tests across 14 files. Repository-level verification only; live D1 migration 0008 remains unapplied and provider execution remains disabled.
 
+- [x] Added fail-closed provider-vault and cross-origin credential-write regression tests: missing encryption key returns 503 without any credential write, and a foreign origin is rejected before provider lookup. Verify run #1001 passed for commit `1c42906e8008ad4a37de571bf4039295b53c14ca`: TypeScript, JavaScript syntax, UI integrity, all 8 SQLite migration schema checks, and all 159 tests across 14 files. Repository-level verification only; live D1 migration 0008 remains unapplied and provider execution remains disabled.
+
 ## Current verified status
 
 - [x] Verification workflow now queues runs instead of cancelling an in-progress check when another commit is pushed; CI run #668 passed for commit `8ea9727a` (TypeScript, browser JavaScript syntax, UI integrity, SQLite migration validation, and unit tests).
