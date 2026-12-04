@@ -1692,6 +1692,66 @@ describe("HTTP API boundary", () => {
   });
 
 
+  it("fails closed when provider credential encryption is unavailable and performs no credential write", async () => {
+    const batch = vi.fn(async () => [{ meta: { changes: 1 } }, { meta: { changes: 1 } }]);
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first<T>() {
+            if (sql.includes("api_rate_limits")) return { requestCount: 1 } as T;
+            if (sql.includes("FROM ai_providers")) return { id: "provider-1" } as T;
+            return null;
+          },
+        };
+        return query;
+      },
+      batch,
+    };
+    const response = await worker.fetch(
+      new Request("https://office.example.test/api/providers/provider-1/credentials", {
+        method: "POST",
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
+        body: JSON.stringify({ credentialKind: "api_key", secret: "test-secret" }),
+      }),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(503);
+    const body = await response.json() as { error: { code: string } };
+    expect(body.error.code).toBe("PROVIDER_VAULT_UNAVAILABLE");
+    expect(batch).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin provider credential writes before provider lookup", async () => {
+    const statements: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        statements.push(sql);
+        const query = {
+          bind() { return query; },
+          async first<T>() {
+            if (sql.includes("api_rate_limits")) return { requestCount: 1 } as T;
+            return null;
+          },
+        };
+        return query;
+      },
+      async batch() { throw new Error("Credential writes must not run for a rejected origin."); },
+    };
+    const response = await worker.fetch(
+      new Request("https://office.example.test/api/providers/provider-1/credentials", {
+        method: "POST",
+        headers: { origin: "https://attacker.example", "content-type": "application/json" },
+        body: JSON.stringify({ credentialKind: "api_key", secret: "test-secret" }),
+      }),
+      { APP_ORIGIN: "https://office.example.test", PROVIDER_CREDENTIAL_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(403);
+    expect(statements.some(sql => sql.includes("FROM ai_providers"))).toBe(false);
+  });
+
   it("revokes an owner-configured provider credential by erasing ciphertext and recording an audit event", async () => {
     const batchSql: string[] = [];
     const bound: Array<{ sql: string; values: unknown[] }> = [];
