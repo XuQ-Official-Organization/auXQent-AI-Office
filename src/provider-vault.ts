@@ -41,7 +41,7 @@ async function importVaultKey(env: ProviderCredentialVaultEnv): Promise<CryptoKe
 
 function additionalData(organizationId: string, providerId: string, credentialKind: string): ArrayBuffer {
   if (!organizationId || !providerId || !credentialKind) throw new Error("PROVIDER_VAULT_CONTEXT_INVALID");
-  return toArrayBuffer(encoder.encode(["xuq-ai-provider-credential-v1", organizationId, providerId, credentialKind].join(":")));
+  return toArrayBuffer(encoder.encode(["auxqent-ai-office-provider-credential-v1", organizationId, providerId, credentialKind].join(":")));
 }
 
 export async function encryptProviderCredential(
