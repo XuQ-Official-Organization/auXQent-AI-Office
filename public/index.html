@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-PH">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,8 +12,9 @@
   <script type="module" src="/office-3d.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to workspace</a>
   <div class="app-shell">
-    <aside class="sidebar" aria-label="Main navigation">
+    <aside class="sidebar" id="main-navigation" aria-label="Main navigation">
       <a class="brand" href="/" aria-label="XûQ Nexus home">
         <span class="brand-mark">X</span>
         <span><strong>XûQ Nexus</strong><small>AI OFFICE · aûXQént</small></span>
@@ -48,8 +49,10 @@
       </div>
     </aside>
 
-    <main class="main-content">
+    <div class="mobile-nav-backdrop" id="mobile-nav-backdrop" hidden></div>
+    <main class="main-content" id="main-content" tabindex="-1">
       <header class="topbar">
+        <button class="mobile-nav-toggle" id="mobile-nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false" aria-label="Open navigation"><span></span><span></span><span></span></button>
         <div class="breadcrumb"><span>aûXQént</span><b>/</b><strong id="current-section">Overview</strong></div>
         <div class="topbar-right">
           <span class="system-pill"><i class="status-dot"></i><span id="system-status">Checking system</span></span>
