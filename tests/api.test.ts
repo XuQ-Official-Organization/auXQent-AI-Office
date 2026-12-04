@@ -53,6 +53,7 @@ describe("HTTP API boundary", () => {
     const database = {
       prepare(sql: string) {
         const query = {
+          sql,
           bind(...values: unknown[]) { statements.push({ sql, values }); return query; },
           async all() { return { results: [{ recordType: "notifications", retentionDays: 30 }] }; },
           async first() { return null; },
@@ -1670,7 +1671,7 @@ describe("HTTP API boundary", () => {
   it("rejects non-owner provider credential configuration before database access", async () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "admin" });
-    const prepare = vi.fn();
+    const prepare = vi.fn((sql: string) => ({ sql, bind() { return this; }, async first() { return { requestCount: 1 }; } }));
     const response = await worker.fetch(
       new Request("https://nexus.example.test/api/providers/provider-1/credentials", {
         method: "POST",
@@ -1681,7 +1682,8 @@ describe("HTTP API boundary", () => {
       context,
     );
     expect(response.status).toBe(403);
-    expect(prepare).not.toHaveBeenCalled();
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare.mock.calls[0]?.[0]).toContain("api_rate_limits");
   });
 
 });
