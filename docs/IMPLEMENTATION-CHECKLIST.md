@@ -87,6 +87,8 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Provider/model metadata registry and bounded model output settings; models default disabled and free eligibility remains unverified.
 - [x] Atomic daily quota reservation helper with hard-cap conditional upsert and unit tests.
 - [x] Provider-neutral credential vault primitives using AES-256-GCM, fresh 96-bit IVs, tenant/provider/credential-kind authenticated context, key versioning, strict input bounds, and fail-closed behavior.
+- [x] Provider adapter contracts for health checks, model discovery, inference, model capability metadata, usage metadata, and bounded request inputs; registry starts empty and does not activate or call providers.
+- [x] Adapter registry tests cover empty/disabled state, duplicate and malformed keys, and no implicit network or inference calls.
 - [x] Migration 0008 defines organization-bound encrypted credential storage with provider ownership triggers; migration is not applied to production.
 - [x] Vault unit tests cover round-trip, tenant/provider context binding, IV uniqueness, missing/malformed keys, size limits, key versions, and tamper rejection.
 - [~] Provider credential vault is prepared but not connected to provider setup routes; no credentials are stored and no provider is connected.
