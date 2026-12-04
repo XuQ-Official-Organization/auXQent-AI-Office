@@ -6,7 +6,7 @@ const authState = vi.hoisted(() => ({
     email: "owner@example.test",
     displayName: "Workspace Owner",
     organizationId: "org-1",
-    organizationName: "XûQ Nexus",
+    organizationName: "aûXQént AI Office",
     role: "owner" as const,
   },
 }));
@@ -22,7 +22,7 @@ vi.mock("../src/auth", () => ({
 import worker from "../src/index";
 
 const env = {
-  APP_ORIGIN: "https://nexus.example.test",
+  APP_ORIGIN: "https://office.example.test",
 } as never;
 
 const context = {
@@ -35,7 +35,7 @@ describe("HTTP API boundary", () => {
 
   it("returns the authenticated member and active tenant", async () => {
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/me"),
+      new Request("https://office.example.test/api/me"),
       env,
       context,
     );
@@ -64,8 +64,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/retention-policies"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/retention-policies"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -80,7 +80,7 @@ describe("HTTP API boundary", () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "admin" });
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/retention-policies"),
+      new Request("https://office.example.test/api/retention-policies"),
       env,
       context,
     );
@@ -110,12 +110,12 @@ describe("HTTP API boundary", () => {
       },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/retention-policies", {
+      new Request("https://office.example.test/api/retention-policies", {
         method: "PUT",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ recordType: "notifications", retentionDays: 45 }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -138,12 +138,12 @@ describe("HTTP API boundary", () => {
       batch,
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/retention-policies", {
+      new Request("https://office.example.test/api/retention-policies", {
         method: "PUT",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ recordType: "audit_events", retentionDays: 1 }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(400);
@@ -169,11 +169,11 @@ describe("HTTP API boundary", () => {
       },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/retention-policies/notifications", {
+      new Request("https://office.example.test/api/retention-policies/notifications", {
         method: "DELETE",
-        headers: { origin: "https://nexus.example.test" },
+        headers: { origin: "https://office.example.test" },
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -183,7 +183,7 @@ describe("HTTP API boundary", () => {
 
   it("rejects cross-origin organization mutations before database access", async () => {
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/organization", {
+      new Request("https://office.example.test/api/organization", {
         method: "PATCH",
         headers: {
           origin: "https://attacker.example",
@@ -204,7 +204,7 @@ describe("HTTP API boundary", () => {
     const memberLookup = vi.mocked(requireMember);
     for (const method of ["POST", "PUT", "PATCH", "DELETE"] as const) {
       const response = await worker.fetch(
-        new Request("https://nexus.example.test/api/future-route", {
+        new Request("https://office.example.test/api/future-route", {
           method,
           headers: {
             origin: "https://attacker.example",
@@ -244,8 +244,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/analytics/overview"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/analytics/overview"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -274,8 +274,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/monitoring"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/monitoring"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -302,8 +302,8 @@ describe("HTTP API boundary", () => {
         async batch() { return []; },
       };
       const response = await worker.fetch(
-        new Request(`https://nexus.example.test${endpoint}`),
-        { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+        new Request(`https://office.example.test${endpoint}`),
+        { APP_ORIGIN: "https://office.example.test", DB: database } as never,
         context,
       );
       expect(response.status).toBe(200);
@@ -335,8 +335,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/tasks/task-1/artifacts"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/tasks/task-1/artifacts"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -365,8 +365,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/projects/project-1/milestones"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/projects/project-1/milestones"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -395,12 +395,12 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/tasks/task-1/artifacts", {
+      new Request("https://office.example.test/api/tasks/task-1/artifacts", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ artifactType: "text", name: "Draft", textContent: "safe draft" }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -429,12 +429,12 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/tasks", {
+      new Request("https://office.example.test/api/tasks", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ title: "Restricted task", projectId: "project-1" }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -462,8 +462,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/knowledge/doc-1/revisions"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/knowledge/doc-1/revisions"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(404);
@@ -490,12 +490,12 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/research", {
+      new Request("https://office.example.test/api/research", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ title: "Project research", summary: "Evidence summary", visibility: "project", projectId: "project-1" }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -522,12 +522,12 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/decisions", {
+      new Request("https://office.example.test/api/decisions", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ title: "Restricted decision", decision: "Use a controlled rollout", rationale: "Risk management", projectId: "project-1" }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -554,12 +554,12 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/knowledge", {
+      new Request("https://office.example.test/api/knowledge", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ title: "Project note", content: "Restricted project note", category: "notes", visibility: "project", projectId: "project-1" }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -583,8 +583,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/knowledge/search?q=project"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/knowledge/search?q=project"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -613,8 +613,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/conversations"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/conversations"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -628,7 +628,7 @@ describe("HTTP API boundary", () => {
     const { requireMember } = await import("../src/auth");
     vi.mocked(requireMember).mockRejectedValueOnce(new Error("no session"));
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/me"),
+      new Request("https://office.example.test/api/me"),
       env,
       context,
     );
@@ -652,8 +652,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/tasks/task-1/attempts"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/tasks/task-1/attempts"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -687,8 +687,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/tasks/task-1/attempts"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/tasks/task-1/attempts"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -714,8 +714,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/notifications"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/notifications"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -744,11 +744,11 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/notifications/notice-1/read", {
+      new Request("https://office.example.test/api/notifications/notice-1/read", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test" },
+        headers: { origin: "https://office.example.test" },
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -781,18 +781,18 @@ describe("HTTP API boundary", () => {
         async batch() { return []; },
       };
       const request = operation === "add"
-        ? new Request("https://nexus.example.test/api/conversations/conversation-1/participants", {
+        ? new Request("https://office.example.test/api/conversations/conversation-1/participants", {
             method: "POST",
-            headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+            headers: { origin: "https://office.example.test", "content-type": "application/json" },
             body: JSON.stringify({ memberId: "member-2" }),
           })
-        : new Request("https://nexus.example.test/api/conversations/conversation-1/participants/member-2", {
+        : new Request("https://office.example.test/api/conversations/conversation-1/participants/member-2", {
             method: "DELETE",
-            headers: { origin: "https://nexus.example.test" },
+            headers: { origin: "https://office.example.test" },
           });
       const response = await worker.fetch(
         request,
-        { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+        { APP_ORIGIN: "https://office.example.test", DB: database } as never,
         context,
       );
       expect(response.status).toBe(403);
@@ -804,7 +804,7 @@ describe("HTTP API boundary", () => {
 
   it("applies the global CSRF origin gate to every state-changing API route", async () => {
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/future-mutation", {
+      new Request("https://office.example.test/api/future-mutation", {
         method: "POST",
         headers: {
           origin: "https://attacker.example",
@@ -835,12 +835,12 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/organization", {
+      new Request("https://office.example.test/api/organization", {
         method: "PATCH",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ name: "Blocked update", expectedRevision: 1 }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(429);
@@ -871,8 +871,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/automations/automation-1/runs?limit=10"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/automations/automation-1/runs?limit=10"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -899,8 +899,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/automations/foreign-automation/runs"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/automations/foreign-automation/runs"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(404);
@@ -934,11 +934,11 @@ describe("HTTP API boundary", () => {
       },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/automations/automation-1/runs/run-1/cancel", {
+      new Request("https://office.example.test/api/automations/automation-1/runs/run-1/cancel", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test" },
+        headers: { origin: "https://office.example.test" },
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -967,11 +967,11 @@ describe("HTTP API boundary", () => {
       async batch() { throw new Error("A run that failed the tenant/pending lookup must not be mutated."); },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/automations/foreign-automation/runs/foreign-run/cancel", {
+      new Request("https://office.example.test/api/automations/foreign-automation/runs/foreign-run/cancel", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test" },
+        headers: { origin: "https://office.example.test" },
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(404);
@@ -1001,12 +1001,12 @@ describe("HTTP API boundary", () => {
       async batch(statements: Array<{ sql?: string }>) { batches.push(statements.map((statement) => statement.sql || "")); return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/data-exports", {
+      new Request("https://office.example.test/api/data-exports", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ format: "json", includePrivate: false }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(201);
@@ -1036,8 +1036,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/data-exports"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/data-exports"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1067,8 +1067,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/agents/agent-1/instructions/2"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/agents/agent-1/instructions/2"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1095,8 +1095,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/agents/foreign-agent/instructions/1"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/agents/foreign-agent/instructions/1"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(404);
@@ -1122,9 +1122,9 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans/validate", {
+      new Request("https://office.example.test/api/central-agent/plans/validate", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({
           goal: "Prepare the quarterly report",
           tasks: [
@@ -1134,7 +1134,7 @@ describe("HTTP API boundary", () => {
           ],
         }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1159,15 +1159,15 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans/validate", {
+      new Request("https://office.example.test/api/central-agent/plans/validate", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({
           goal: "Prepare the quarterly report",
           tasks: [{ id: "task-1", title: "Run tool", description: "", dependsOn: [], priority: 3, toolPayload: { command: "execute" } }],
         }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(422);
@@ -1194,15 +1194,15 @@ describe("HTTP API boundary", () => {
       async batch(items: unknown[]) { return items.map(() => ({ meta: { changes: 1 } })); },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans", {
+      new Request("https://office.example.test/api/central-agent/plans", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({
           goal: "Prepare the quarterly report",
           tasks: [{ id: "collect", title: "Collect metrics", description: "Gather approved metrics.", dependsOn: [], priority: 3, assignedAgentId: "agent-analytics" }],
         }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(201);
@@ -1229,8 +1229,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/central-agent/plans"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1262,8 +1262,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans/plan-1"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/central-agent/plans/plan-1"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1298,9 +1298,9 @@ describe("HTTP API boundary", () => {
       },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans/plan-1", {
+      new Request("https://office.example.test/api/central-agent/plans/plan-1", {
         method: "PATCH",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({
           expectedRevision: 1,
           plan: { goal: "Prepare updated report", tasks: [
@@ -1309,7 +1309,7 @@ describe("HTTP API boundary", () => {
           ] },
         }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1339,11 +1339,11 @@ describe("HTTP API boundary", () => {
       async batch() { return [{ results: [{ revision: 4 }] }, { meta: { changes: 1 } }]; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans/plan-1", {
+      new Request("https://office.example.test/api/central-agent/plans/plan-1", {
         method: "DELETE",
-        headers: { origin: "https://nexus.example.test" },
+        headers: { origin: "https://office.example.test" },
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1376,9 +1376,9 @@ describe("HTTP API boundary", () => {
       },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/approvals", {
+      new Request("https://office.example.test/api/approvals", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({
           actionType: "central_agent.plan.execute",
           targetType: "central_agent_plan",
@@ -1386,7 +1386,7 @@ describe("HTTP API boundary", () => {
           summary: "Approve this plan for future execution",
         }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(201);
@@ -1435,12 +1435,12 @@ describe("HTTP API boundary", () => {
       },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/approvals/approval-1/decision", {
+      new Request("https://office.example.test/api/approvals/approval-1/decision", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ decision: "approved", reason: "Plan reviewed and accepted." }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1482,11 +1482,11 @@ describe("HTTP API boundary", () => {
       },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/tasks/task-running/cancel", {
+      new Request("https://office.example.test/api/tasks/task-running/cancel", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test" },
+        headers: { origin: "https://office.example.test" },
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1519,12 +1519,12 @@ describe("HTTP API boundary", () => {
       async batch(items: unknown[]) { return items.map(() => ({ meta: { changes: 1 } })); },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/approvals/approval-1/decision", {
+      new Request("https://office.example.test/api/approvals/approval-1/decision", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ decision: "rejected", reason: "The plan needs revision." }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(200);
@@ -1546,9 +1546,9 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/approvals", {
+      new Request("https://office.example.test/api/approvals", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({
           actionType: "central_agent.plan.execute",
           targetType: "task",
@@ -1556,7 +1556,7 @@ describe("HTTP API boundary", () => {
           summary: "Invalid target type",
         }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(400);
@@ -1581,8 +1581,8 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans/foreign-plan"),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      new Request("https://office.example.test/api/central-agent/plans/foreign-plan"),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(404);
@@ -1612,15 +1612,15 @@ describe("HTTP API boundary", () => {
       async batch() { return []; },
     };
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/central-agent/plans/plan-1", {
+      new Request("https://office.example.test/api/central-agent/plans/plan-1", {
         method: "PATCH",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({
           expectedRevision: 1,
           plan: { goal: "Updated report", tasks: [{ id: "task-1", title: "Write report", description: "", dependsOn: [], priority: 3 }] },
         }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: database } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
       context,
     );
     expect(response.status).toBe(403);
@@ -1653,13 +1653,13 @@ describe("HTTP API boundary", () => {
     const errorLogs: string[] = [];
     const errorSpy = vi.spyOn(console, "error").mockImplementation((...args) => { errorLogs.push(args.join(" ")); });
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/providers/provider-1/credentials", {
+      new Request("https://office.example.test/api/providers/provider-1/credentials", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ credentialKind: "api_key", secret }),
       }),
       {
-        APP_ORIGIN: "https://nexus.example.test",
+        APP_ORIGIN: "https://office.example.test",
         PROVIDER_CREDENTIAL_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         DB: database,
       } as never,
@@ -1678,12 +1678,12 @@ describe("HTTP API boundary", () => {
     vi.mocked(requireMember).mockResolvedValueOnce({ ...authState.member, role: "admin" });
     const prepare = vi.fn((sql: string) => ({ sql, bind() { return this; }, async first() { return { requestCount: 1 }; } }));
     const response = await worker.fetch(
-      new Request("https://nexus.example.test/api/providers/provider-1/credentials", {
+      new Request("https://office.example.test/api/providers/provider-1/credentials", {
         method: "POST",
-        headers: { origin: "https://nexus.example.test", "content-type": "application/json" },
+        headers: { origin: "https://office.example.test", "content-type": "application/json" },
         body: JSON.stringify({ credentialKind: "api_key", secret: "not-a-real-key" }),
       }),
-      { APP_ORIGIN: "https://nexus.example.test", DB: { prepare } } as never,
+      { APP_ORIGIN: "https://office.example.test", DB: { prepare } } as never,
       context,
     );
     expect(response.status).toBe(403);
