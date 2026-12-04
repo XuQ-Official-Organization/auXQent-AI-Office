@@ -652,10 +652,12 @@ document.addEventListener("click", (event) => {
 });
 
 function closeMobileNavigation() {
+  const wasOpen = document.body.classList.contains("nav-open");
   document.body.classList.remove("nav-open");
   $("mobile-nav-toggle").setAttribute("aria-expanded", "false");
   $("mobile-nav-toggle").setAttribute("aria-label", "Open navigation");
   $("mobile-nav-backdrop").hidden = true;
+  if (wasOpen && window.matchMedia("(max-width: 760px)").matches) $("mobile-nav-toggle").focus();
 }
 $("mobile-nav-toggle").addEventListener("click", () => {
   const opening = !document.body.classList.contains("nav-open");
@@ -663,6 +665,7 @@ $("mobile-nav-toggle").addEventListener("click", () => {
   $("mobile-nav-toggle").setAttribute("aria-expanded", String(opening));
   $("mobile-nav-toggle").setAttribute("aria-label", opening ? "Close navigation" : "Open navigation");
   $("mobile-nav-backdrop").hidden = !opening;
+  if (opening) requestAnimationFrame(() => document.querySelector(".sidebar .nav-item:not([hidden])")?.focus());
 });
 $("mobile-nav-backdrop").addEventListener("click", closeMobileNavigation);
 document.addEventListener("keydown", (event) => {
