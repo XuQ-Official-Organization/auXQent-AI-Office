@@ -500,8 +500,12 @@ async function openView(viewName) {
   activeView = viewName;
   const config = sectionConfig[viewName] || sectionConfig.overview;
   document.querySelectorAll(".nav-item").forEach((button) => {
-    button.classList.toggle("active", button.dataset.view === viewName);
+    const selected = button.dataset.view === viewName;
+    button.classList.toggle("active", selected);
+    if (selected) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
+  closeMobileNavigation();
   document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
   $("current-section").textContent = config.title;
   $("page-title").textContent = config.title;
@@ -621,6 +625,27 @@ document.addEventListener("click", (event) => {
   if (shortcut?.dataset.officeGo) openView(shortcut.dataset.officeGo);
 });
 
+function closeMobileNavigation() {
+  document.body.classList.remove("nav-open");
+  $("mobile-nav-toggle").setAttribute("aria-expanded", "false");
+  $("mobile-nav-toggle").setAttribute("aria-label", "Open navigation");
+  $("mobile-nav-backdrop").hidden = true;
+}
+$("mobile-nav-toggle").addEventListener("click", () => {
+  const opening = !document.body.classList.contains("nav-open");
+  document.body.classList.toggle("nav-open", opening);
+  $("mobile-nav-toggle").setAttribute("aria-expanded", String(opening));
+  $("mobile-nav-toggle").setAttribute("aria-label", opening ? "Close navigation" : "Open navigation");
+  $("mobile-nav-backdrop").hidden = !opening;
+});
+$("mobile-nav-backdrop").addEventListener("click", closeMobileNavigation);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMobileNavigation();
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    $("mobile-nav-toggle").click();
+  }
+});
 document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
