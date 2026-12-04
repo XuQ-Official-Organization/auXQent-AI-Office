@@ -229,3 +229,17 @@ button{touch-action:manipulation}
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Predictable loading and failure feedback */
+.record-skeleton{display:grid;gap:11px;padding:17px;border:1px solid rgba(126,143,176,.14);border-radius:12px;background:rgba(24,34,52,.65)}
+.record-skeleton span{display:block;height:10px;border-radius:99px;background:linear-gradient(90deg,#202b40 20%,#33415a 45%,#202b40 70%);background-size:220% 100%;animation:skeleton-shimmer 1.4s ease-in-out infinite}
+.record-skeleton span:first-child{width:42%;height:13px}
+.record-skeleton span:last-child{width:72%;opacity:.7}
+@keyframes skeleton-shimmer{to{background-position:-220% 0}}
+.error-state{gap:10px;border:1px solid rgba(240,143,157,.22);border-radius:14px;background:rgba(72,36,48,.16)}
+.error-state strong{color:#ffd6dc}
+.error-state p{max-width:520px}
+.error-state code{padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:#0c1320;color:#c9bfff;font-size:10px}
+.error-state .button{margin-top:5px}
+@media(prefers-reduced-motion:reduce){.record-skeleton span{animation:none}}
