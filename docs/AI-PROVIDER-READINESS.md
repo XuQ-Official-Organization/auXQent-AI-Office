@@ -42,7 +42,7 @@ A provider-neutral, pure preflight gate is available in `src/provider-execution-
 - Global kill switch takes priority and denies execution when exactly `true`.
 - Provider and model must each be enabled.
 - A configured credential and registered adapter must exist.
-- Models that are not explicitly verified free are denied unless a separate paid-provider flag is explicitly enabled.
+- Models with unverified pricing/eligibility are always denied. Explicitly paid models are denied unless a separate paid-provider flag is explicitly enabled.
 - Requested output tokens must be a safe integer within the model's declared maximum.
 - Daily quota and budget availability must both be confirmed.
 
