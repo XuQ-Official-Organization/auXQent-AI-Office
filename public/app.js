@@ -1669,7 +1669,7 @@ $("bootstrap-button").addEventListener("click", async () => {
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result?.error?.message || "Workspace initialization failed.");
     button.hidden = true;
-    setNotice("XûQ Nexus initialized", "The owner workspace and inactive agent roster were created. No AI or external tools were activated.", "success");
+    setNotice("aûXQént AI Office initialized", "The owner workspace and inactive agent roster were created. No AI or external tools were activated.", "success");
     await refresh();
   } catch (error) {
     setNotice("Workspace initialization blocked", error.message, "error");
