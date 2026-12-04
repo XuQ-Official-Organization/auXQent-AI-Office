@@ -3295,7 +3295,7 @@ export default {
           for (const organization of organizations.results || []) {
             try {
               const result = await runTaskExecutionTick(
-                env.DB, organization.id, "xuq-nexus-task-worker", new Date().toISOString(), 5,
+                env.DB, organization.id, "auxqent-ai-office-task-worker", new Date().toISOString(), 5,
               );
               claimed += result.claimed;
               completed += result.completed;
