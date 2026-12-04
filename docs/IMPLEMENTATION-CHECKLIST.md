@@ -92,7 +92,8 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Migration 0008 defines organization-bound encrypted credential storage with provider ownership triggers; migration is not applied to production.
 - [x] Vault unit tests cover round-trip, tenant/provider context binding, IV uniqueness, missing/malformed keys, size limits, key versions, and tamper rejection.
 - [x] Owner-only provider credential API and UI can encrypt/store credentials and revoke them; only credential status metadata is returned, plaintext is never returned, and provider/model execution remains disabled. Requires the Worker-only encryption secret before any credential can be stored.
-- [ ] Provider credential API integration tests, browser workflow tests, and real D1 migration validation remain pending; no credential has been stored and migration 0008 is not applied.
+- [x] Provider credential API boundary tests cover owner-only configuration, encrypted storage response redaction, and the invariant that storing a credential does not enable the provider; GitHub Actions Verify passed at `540d868f` with 155 tests across 14 files, TypeScript, browser JavaScript syntax, UI integrity, and ephemeral SQLite migration validation.
+- [ ] Browser/E2E credential workflow tests and real D1 migration validation remain pending; no credential has been stored and migration 0008 is not applied.
 - [ ] Provider selection and vendor-specific OAuth/API-key flows — deliberately deferred until owner chooses a provider.
 - [ ] Provider/model discovery and live health checks — deliberately deferred until provider selection and explicit owner authorization.
 - [ ] Runtime inference adapters, routing, retries, and safe fallback — deliberately disabled pending provider selection, quota policy, security review, and separate activation approval.
