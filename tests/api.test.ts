@@ -1649,6 +1649,8 @@ describe("HTTP API boundary", () => {
       },
     };
     const secret = "test-provider-secret-never-return-this";
+    const errorLogs: string[] = [];
+    const errorSpy = vi.spyOn(console, "error").mockImplementation((...args) => { errorLogs.push(args.join(" ")); });
     const response = await worker.fetch(
       new Request("https://nexus.example.test/api/providers/provider-1/credentials", {
         method: "POST",
@@ -1662,8 +1664,9 @@ describe("HTTP API boundary", () => {
       } as never,
       context,
     );
-    expect(response.status).toBe(200);
     const responseText = await response.text();
+    errorSpy.mockRestore();
+    expect(response.status, errorLogs.join("\n") + "\n" + responseText).toBe(200);
     expect(responseText).not.toContain(secret);
     expect(responseText).toContain('"providerEnabled":false');
     expect(statements.some(statement => statement.sql.includes("FROM ai_providers") && statement.values.includes("org-1"))).toBe(true);
