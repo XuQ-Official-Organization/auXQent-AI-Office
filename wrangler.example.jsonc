@@ -4,6 +4,9 @@
   "name": "auxqent-ai-office",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-02",
+  // Cloudflare Workers Builds runs Wrangler Preview for this branch.
+  // Keep previews explicit; this does not enable runtime execution or deployment.
+  "previews": {},
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
