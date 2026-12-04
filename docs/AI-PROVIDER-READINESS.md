@@ -33,3 +33,19 @@ The AI Office already has an organization-scoped provider registry, model regist
 7. Provider/model remains disabled until separate explicit activation approval.
 
 No provider is selected by this document. No credentials are configured. No live AI request is made.
+
+## Provider execution preflight — prepared, not wired
+
+A provider-neutral, pure preflight gate is available in `src/provider-execution-gate.ts`. It checks, in fail-closed order:
+
+- Global execution switch must be exactly `true`; missing or any other value denies execution.
+- Global kill switch takes priority and denies execution when exactly `true`.
+- Provider and model must each be enabled.
+- A configured credential and registered adapter must exist.
+- Models that are not explicitly verified free are denied unless a separate paid-provider flag is explicitly enabled.
+- Requested output tokens must be a safe integer within the model's declared maximum.
+- Daily quota and budget availability must both be confirmed.
+
+The gate does **not** reserve quota, load/decrypt credentials, call an adapter, or make a network request. A future runtime must atomically reserve quota and budget immediately before invocation, enforce timeouts/retries/output limits, record redacted usage, and call this gate before any provider operation. The preflight function is not connected to a route, scheduler, task consumer, or runtime in this phase.
+
+The Worker environment type declares the switches for future integration, but no production or preview secrets/settings were created or changed. All provider switches remain unset/disabled. Paid AI remains prohibited absent a separate owner decision and approval.
