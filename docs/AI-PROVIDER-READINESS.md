@@ -15,19 +15,19 @@ The AI Office already has an organization-scoped provider registry, model regist
 
 ## Deliberately deferred until provider selection
 
-- Vendor-specific OAuth/API-key setup and exact scopes.
+- Vendor-specific OAuth/API-key setup, exact scopes, and account authorization.
 - Provider/model discovery and live health checks.
 - Runtime inference adapters, routing, retries, and fallback.
 - Provider-specific quota interpretation and pricing/budget policy.
-- Credential rotation/revocation flows that require vendor APIs.
+- Credential rotation and vendor-side revocation flows that require provider-specific APIs.
 - Any live provider request, paid inference, or automatic model activation.
 
 ## Activation gates
 
 1. Owner selects the provider and acceptable plan/quota.
 2. Security review confirms required scopes and data handling.
-3. Owner authorizes credential configuration and Worker secret setup.
-4. Owner explicitly approves credential storage and provider connection.
+3. Owner authorizes Worker secret setup and separately approves credential entry into the owner-only configuration screen.
+4. Owner explicitly approves provider connection after the credential has been stored; storage alone never activates a provider.
 5. Read-only health/model discovery passes without exposing credentials.
 6. Quota, output limits, budget caps, audit redaction, and kill switch tests pass.
 7. Provider/model remains disabled until separate explicit activation approval.
