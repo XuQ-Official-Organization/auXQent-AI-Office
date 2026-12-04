@@ -1694,12 +1694,12 @@ describe("HTTP API boundary", () => {
 
   it("revokes an owner-configured provider credential by erasing ciphertext and recording an audit event", async () => {
     const batchSql: string[] = [];
-    const bound: unknown[][] = [];
+    const bound: Array<{ sql: string; values: unknown[] }> = [];
     const database = {
       prepare(sql: string) {
         const query = {
           sql,
-          bind(...values: unknown[]) { bound.push(values); return query; },
+          bind(...values: unknown[]) { bound.push({ sql, values }); return query; },
           async first<T>() {
             if (sql.includes("api_rate_limits")) return { requestCount: 1 } as T;
             return null;
@@ -1714,10 +1714,10 @@ describe("HTTP API boundary", () => {
         expect(batchSql[0]).toContain("iv = ''");
         expect(batchSql[0]).toContain("status = 'revoked'");
         expect(batchSql[0]).toContain("organization_id = ?");
-        expect(bound[0]).toEqual(["org-1", "provider-1", "api_key"]);
+        expect(bound.find(entry => entry.sql.includes("UPDATE ai_provider_credentials"))?.values).toEqual(["org-1", "provider-1", "api_key"]);
         expect(batchSql[1]).toContain("provider.credential.revoke");
-        expect(bound[1]).toContain("org-1");
-        expect(bound[1]).toContain("provider-1");
+        expect(bound.find(entry => entry.sql.includes("provider.credential.revoke"))?.values).toContain("org-1");
+        expect(bound.find(entry => entry.sql.includes("provider.credential.revoke"))?.values).toContain("provider-1");
         expect(batchSql[1]).toContain("WHERE changes() = 1");
         return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
       },
