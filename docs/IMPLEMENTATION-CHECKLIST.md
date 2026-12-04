@@ -83,15 +83,20 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [ ] Audit and quota accounting
 
 ## I. AI Providers
-- [ ] Provider registry — IN PROGRESS; owner-only provider/model registration and read UI; entries remain disabled and free-tier unverified, with no credential storage or provider adapter.
-- [ ] Model capability metadata — IN PROGRESS; provider/model metadata is exposed read-only; verified free-tier evidence and configuration workflow remain.
-- [ ] Free-tier eligibility verification
-- [ ] Daily quota accounting — IN PROGRESS; atomic tenant/provider/model/day request reservation helper with a hard-cap conditional upsert and unit tests; provider invocation integration, token-unit accounting, and owner-configured verified limits remain.
-- [ ] Request and output limits
-- [ ] Safe fallback to non-AI workflow only
-- [ ] No paid-provider fallback
-- [ ] AI usage audit and privacy controls
-
+- [x] Organization-scoped provider registry and owner-only registration UI/API; providers default disabled.
+- [x] Provider/model metadata registry and bounded model output settings; models default disabled and free eligibility remains unverified.
+- [x] Atomic daily quota reservation helper with hard-cap conditional upsert and unit tests.
+- [x] Provider-neutral credential vault primitives using AES-256-GCM, fresh 96-bit IVs, tenant/provider/credential-kind authenticated context, key versioning, strict input bounds, and fail-closed behavior.
+- [x] Migration 0008 defines organization-bound encrypted credential storage with provider ownership triggers; migration is not applied to production.
+- [x] Vault unit tests cover round-trip, tenant/provider context binding, IV uniqueness, missing/malformed keys, size limits, key versions, and tamper rejection.
+- [~] Provider credential vault is prepared but not connected to provider setup routes; no credentials are stored and no provider is connected.
+- [ ] Provider selection and vendor-specific OAuth/API-key flows — deliberately deferred until owner chooses a provider.
+- [ ] Provider/model discovery and live health checks — deliberately deferred until provider selection and explicit owner authorization.
+- [ ] Runtime inference adapters, routing, retries, and safe fallback — deliberately disabled pending provider selection, quota policy, security review, and separate activation approval.
+- [ ] Token-level usage accounting, verified quota limits, budget caps, cost controls, and provider-specific rate-limit handling.
+- [ ] Credential rotation/revocation lifecycle and emergency provider kill switch.
+- [ ] AI usage audit, privacy controls, prompt/data retention rules, and redaction tests.
+- [ ] No paid-provider fallback; no provider may be selected or activated automatically.
 ## J. MCP
 - [ ] MCP server registry — IN PROGRESS; owner-only server/tool registration and registry UI; servers/tools remain disabled, with no network connection or external execution.
 - [ ] Tool manifest and schema validation
