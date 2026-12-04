@@ -91,12 +91,14 @@ Legend: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `VERIFIED`
 - [x] Adapter registry tests cover empty/disabled state, duplicate and malformed keys, and no implicit network or inference calls.
 - [x] Migration 0008 defines organization-bound encrypted credential storage with provider ownership triggers; migration is not applied to production.
 - [x] Vault unit tests cover round-trip, tenant/provider context binding, IV uniqueness, missing/malformed keys, size limits, key versions, and tamper rejection.
-- [~] Provider credential vault is prepared but not connected to provider setup routes; no credentials are stored and no provider is connected.
+- [x] Owner-only provider credential API and UI can encrypt/store credentials and revoke them; only credential status metadata is returned, plaintext is never returned, and provider/model execution remains disabled. Requires the Worker-only encryption secret before any credential can be stored.
+- [ ] Provider credential API integration tests, browser workflow tests, and real D1 migration validation remain pending; no credential has been stored and migration 0008 is not applied.
 - [ ] Provider selection and vendor-specific OAuth/API-key flows — deliberately deferred until owner chooses a provider.
 - [ ] Provider/model discovery and live health checks — deliberately deferred until provider selection and explicit owner authorization.
 - [ ] Runtime inference adapters, routing, retries, and safe fallback — deliberately disabled pending provider selection, quota policy, security review, and separate activation approval.
 - [ ] Token-level usage accounting, verified quota limits, budget caps, cost controls, and provider-specific rate-limit handling.
-- [ ] Credential rotation/revocation lifecycle and emergency provider kill switch.
+- [x] Owner-only credential revocation marks the record revoked and erases stored ciphertext/IV with an audit record; vendor-side token revocation and key rotation remain deferred until provider selection.
+- [ ] Emergency provider kill switch and verified provider/model disable enforcement.
 - [ ] AI usage audit, privacy controls, prompt/data retention rules, and redaction tests.
 - [ ] No paid-provider fallback; no provider may be selected or activated automatically.
 ## J. MCP
