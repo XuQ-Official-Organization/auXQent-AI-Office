@@ -29,6 +29,7 @@ export type ProviderExecutionGateResult =
         | "CREDENTIAL_UNAVAILABLE"
         | "ADAPTER_UNAVAILABLE"
         | "PAID_PROVIDER_NOT_ALLOWED"
+        | "MODEL_ELIGIBILITY_UNVERIFIED"
         | "OUTPUT_LIMIT_INVALID"
         | "DAILY_QUOTA_EXHAUSTED"
         | "BUDGET_EXHAUSTED";
@@ -60,7 +61,10 @@ export function evaluateProviderExecutionGate(
     return { allowed: false, code: "CREDENTIAL_UNAVAILABLE" };
   }
   if (!input.adapterRegistered) return { allowed: false, code: "ADAPTER_UNAVAILABLE" };
-  if (input.model.freeEligibility !== "verified_free" && !enabled(env.AI_PROVIDER_ALLOW_PAID)) {
+  if (input.model.freeEligibility === "unverified") {
+    return { allowed: false, code: "MODEL_ELIGIBILITY_UNVERIFIED" };
+  }
+  if (input.model.freeEligibility === "paid" && !enabled(env.AI_PROVIDER_ALLOW_PAID)) {
     return { allowed: false, code: "PAID_PROVIDER_NOT_ALLOWED" };
   }
   if (
