@@ -1691,4 +1691,44 @@ describe("HTTP API boundary", () => {
     expect(prepare.mock.calls[0]?.[0]).toContain("api_rate_limits");
   });
 
+
+  it("revokes an owner-configured provider credential by erasing ciphertext and recording an audit event", async () => {
+    const batchSql: string[] = [];
+    const database = {
+      prepare(sql: string) {
+        const query = {
+          bind() { return query; },
+          async first<T>() {
+            if (sql.includes("api_rate_limits")) return { requestCount: 1 } as T;
+            return null;
+          },
+        };
+        return query;
+      },
+      async batch(queries: Array<{ sql?: string }>) {
+        batchSql.push(...queries.map(query => query.sql || ""));
+        expect(batchSql[0]).toContain("UPDATE ai_provider_credentials");
+        expect(batchSql[0]).toContain("ciphertext = ''");
+        expect(batchSql[0]).toContain("iv = ''");
+        expect(batchSql[0]).toContain("status = 'revoked'");
+        expect(batchSql[0]).toContain("organization_id = ?");
+        expect(batchSql[1]).toContain("provider.credential.revoke");
+        expect(batchSql[1]).toContain("WHERE changes() = 1");
+        return [{ meta: { changes: 1 } }, { meta: { changes: 1 } }];
+      },
+    };
+    const response = await worker.fetch(
+      new Request("https://office.example.test/api/providers/provider-1/credentials/api_key", {
+        method: "DELETE",
+        headers: { origin: "https://office.example.test" },
+      }),
+      { APP_ORIGIN: "https://office.example.test", DB: database } as never,
+      context,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json() as { credential: { status: string }; providerEnabled: boolean };
+    expect(body.credential.status).toBe("revoked");
+    expect(body.providerEnabled).toBe(false);
+  });
+
 });
