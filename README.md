@@ -1,8 +1,8 @@
-# XûQ Nexus
+# aûXQént AI Office
 
 **The AI Office of aûXQént** · A product of **XûQ**
 
-XûQ Nexus is the integrated, owner-governed AI Operations Workspace. Its full product scope covers Organization, Projects, GitHub, AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and Security.
+aûXQént AI Office is the integrated, owner-governed AI Operations Workspace. Its full product scope covers Organization, Projects, GitHub, AI Workforce, Central Agent, Orchestrator, Task Engine, AI Offices, Messenger, Knowledge, Automation, AI Providers, MCP, Analytics, Monitoring, Administration, and Security.
 
 ## Product and operating principles
 
