@@ -40,7 +40,7 @@ async function createAppJwt(env: Env): Promise<string> {
   const unsigned = `${header}.${payload}`;
   const key = await crypto.subtle.importKey(
     "pkcs8",
-    pemToBytes(env.GITHUB_APP_PRIVATE_KEY!),
+    pemToPkcs8(env.GITHUB_APP_PRIVATE_KEY!),
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     false,
     ["sign"],
