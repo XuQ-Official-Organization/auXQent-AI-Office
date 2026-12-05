@@ -69,6 +69,17 @@ describe("GitHub OAuth login initiation", () => {
     expect(response?.headers.get("set-cookie")).toContain("HttpOnly");
     expect(response?.headers.get("set-cookie")).toContain("Secure");
     expect(response?.headers.get("set-cookie")).toContain("SameSite=Lax");
+    const cookieValue = (response?.headers.get("set-cookie") || "").split(";")[0]?.split("=").slice(1).join("=") || "";
+    const payloadPart = cookieValue.slice(0, cookieValue.lastIndexOf("."));
+    const normalized = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(new TextDecoder().decode(
+      Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), (char) => char.charCodeAt(0)),
+    )) as { state: string; verifier: string };
+    const expectedChallenge = base64url(new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload.verifier)),
+    ));
+    expect(location.searchParams.get("state")).toBe(payload.state);
+    expect(location.searchParams.get("code_challenge")).toBe(expectedChallenge);
   });
 
 
@@ -327,6 +338,45 @@ describe("provider-independent session and logout routes", () => {
     expect(response?.status).toBe(303);
     expect(response?.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(env.DB.prepare).not.toHaveBeenCalled();
+  });
+
+  it("revokes a real session and writes a minimized logout audit event", async () => {
+    const raw = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const prepared: Array<{ sql: string; values: unknown[] }> = [];
+    const DB = {
+      prepare(sql: string) {
+        const entry = { sql, values: [] as unknown[] };
+        prepared.push(entry);
+        const statement = {
+          bind(...values: unknown[]) { entry.values = values; return statement; },
+        };
+        return statement;
+      },
+      batch: vi.fn(async () => ({ success: true })),
+    };
+    const env = {
+      DB,
+      APP_ORIGIN: "https://office.example.test",
+      OAUTH_STATE_SIGNING_KEY: "test-state-signing-key-with-at-least-32-bytes",
+    } as never;
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/logout", {
+        method: "POST",
+        headers: {
+          origin: "https://office.example.test",
+          cookie: await sessionCookie(raw),
+          "cf-connecting-ip": "203.0.113.10",
+          "user-agent": "test-agent",
+        },
+      }),
+      env,
+    );
+    expect(response?.status).toBe(303);
+    expect(response?.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(DB.batch).toHaveBeenCalledOnce();
+    expect(prepared.some((entry) => entry.sql.includes("INSERT INTO auth_audit_log") && entry.sql.includes("'logout'"))).toBe(true);
+    expect(prepared.some((entry) => entry.sql.includes("UPDATE auth_sessions SET revoked_at"))).toBe(true);
+    expect(JSON.stringify(prepared).includes(raw)).toBe(false);
   });
 
   it("rejects cross-origin logout", async () => {
