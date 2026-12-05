@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env } from "../src/types";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { readGitHubSession } from "../src/auth/github";
-import { verifyAccessIdentity } from "../src/auth";
+import { AuthError, requireMember, verifyAccessIdentity } from "../src/auth";
 
 vi.mock("jose", () => ({
   createRemoteJWKSet: vi.fn(() => ({})),
@@ -98,5 +98,70 @@ describe("authentication provider dispatcher", () => {
       provider: "cloudflare_access",
     });
     expect(readGitHubSession).not.toHaveBeenCalled();
+  });
+});
+
+
+describe("D1 membership authorization after identity authentication", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function membershipEnv(rows: unknown[]) {
+    const calls: Array<{ sql: string; values: unknown[] }> = [];
+    const DB = {
+      prepare(sql: string) {
+        const entry = { sql, values: [] as unknown[] };
+        calls.push(entry);
+        const statement = {
+          bind(...values: unknown[]) { entry.values = values; return statement; },
+          all: async () => ({ results: rows }),
+        };
+        return statement;
+      },
+    };
+    return { env: { ...githubEnv(), DB } as Env, calls };
+  }
+
+  const member = {
+    id: "member-1",
+    email: "owner@example.test",
+    displayName: "Workspace Owner",
+    organizationId: "org-1",
+    organizationName: "XûQ",
+    role: "owner" as const,
+  };
+
+  it("loads the active D1 role instead of trusting identity claims", async () => {
+    vi.mocked(readGitHubSession).mockResolvedValue(githubIdentity);
+    const { env, calls } = membershipEnv([member]);
+    await expect(requireMember(new Request("https://office.example.test/api/me"), env)).resolves.toEqual(member);
+    expect(calls[0]?.sql).toContain("m.status = 'active'");
+    expect(calls[0]?.sql).toContain("om.status = 'active'");
+    expect(calls[0]?.sql).toContain("o.status = 'active'");
+    expect(calls[0]?.values).toEqual(["owner@example.test"]);
+  });
+
+  it("rejects identities without an active D1 membership", async () => {
+    vi.mocked(readGitHubSession).mockResolvedValue(githubIdentity);
+    const { env } = membershipEnv([]);
+    await expect(requireMember(new Request("https://office.example.test/api/me"), env))
+      .rejects.toMatchObject({ code: "MEMBERSHIP_REQUIRED" });
+  });
+
+  it("requires explicit organization selection when multiple memberships exist", async () => {
+    vi.mocked(readGitHubSession).mockResolvedValue(githubIdentity);
+    const second = { ...member, id: "member-2", organizationId: "org-2", organizationName: "Second Org", role: "viewer" as const };
+    const { env } = membershipEnv([member, second]);
+    await expect(requireMember(new Request("https://office.example.test/api/me"), env))
+      .rejects.toMatchObject({ code: "ORGANIZATION_SELECTION_REQUIRED" });
+  });
+
+  it("scopes membership lookup to the requested organization", async () => {
+    vi.mocked(readGitHubSession).mockResolvedValue(githubIdentity);
+    const { env, calls } = membershipEnv([member]);
+    await expect(requireMember(
+      new Request("https://office.example.test/api/me", { headers: { "x-organization-id": "org-1" } }),
+      env,
+    )).resolves.toEqual(member);
+    expect(calls[0]?.values).toEqual(["owner@example.test", "org-1"]);
   });
 });
