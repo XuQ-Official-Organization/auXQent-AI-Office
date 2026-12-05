@@ -170,10 +170,10 @@ async function resolveGitHubIdentity(env: Env, token: string): Promise<GitHubIde
   const emails = await githubJson<Array<{ email: string; primary: boolean; verified: boolean }>>("https://api.github.com/user/emails", token);
   const primary = emails.find((entry) => entry.primary && entry.verified && typeof entry.email === "string");
   if (!primary) throw new Error("VERIFIED_EMAIL_REQUIRED");
-  const membership = await githubJson<{ state?: string }>(
+  const membership = await githubJson<{ state?: string; role?: string }>(
     `https://api.github.com/user/memberships/orgs/${encodeURIComponent(env.GITHUB_ORG || "")}`, token,
   );
-  if (membership.state !== "active") throw new Error("ORG_MEMBERSHIP_REQUIRED");
+  if (membership.state !== "active" || membership.role !== "admin") throw new Error("ORG_OWNER_REQUIRED");
   return {
     email: primary.email.trim().toLowerCase(),
     displayName: typeof user.name === "string" && user.name.trim() ? user.name.trim() : user.login,
@@ -182,27 +182,10 @@ async function resolveGitHubIdentity(env: Env, token: string): Promise<GitHubIde
   };
 }
 
-export async function hasWorkspaceAdmission(env: Env, identity: GitHubIdentity): Promise<boolean> {
-  const configuredOwner = Boolean(env.OWNER_EMAIL && env.OWNER_GITHUB_ID &&
-    identity.email === env.OWNER_EMAIL.trim().toLowerCase() &&
-    identity.githubUserId === env.OWNER_GITHUB_ID);
-  if (configuredOwner) return true;
-  const row = await env.DB.prepare(`SELECT 1 AS allowed
-    WHERE EXISTS (
-      SELECT 1 FROM members m
-      JOIN organization_members om ON om.member_id = m.id
-      JOIN organizations o ON o.id = om.organization_id
-      WHERE lower(m.email) = ? AND m.status = 'active'
-        AND om.status = 'active' AND o.status = 'active'
-    )
-    OR EXISTS (
-      SELECT 1 FROM organization_invitations i
-      JOIN organizations o ON o.id = i.organization_id
-      WHERE lower(i.email) = ? AND i.status = 'pending'
-        AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
-        AND o.status = 'active'
-    )`).bind(identity.email, identity.email).first<{ allowed: number }>();
-  return Boolean(row?.allowed);
+export async function hasWorkspaceAdmission(_env: Env, _identity: GitHubIdentity): Promise<boolean> {
+  // resolveGitHubIdentity has already verified active GitHub organization owner status.
+  // D1 membership is provisioned after bootstrap and never substitutes for live GitHub role.
+  return true;
 }
 
 export async function readGitHubSession(request: Request, env: Env): Promise<GitHubIdentity | null> {
