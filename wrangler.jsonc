@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "auxqent-ai-office",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xuq-nexus-db",
+      "database_id": "e7669894-7cdc-444c-9062-f1d22958d580",
+      "migrations_dir": "db/migrations"
+    }
+  ],
+  "vars": {
+    "APP_ORIGIN": "https://auxqent-ai-office.auxqent.workers.dev",
+    "TASK_EXECUTION_ENABLED": "false",
+    "TASK_MAINTENANCE_ENABLED": "false",
+    "AUTOMATION_SCHEDULER_ENABLED": "false",
+    "AUTOMATION_RUN_RECOVERY_ENABLED": "false",
+    "DATA_RETENTION_ENABLED": "false"
+  },
+  "previews": {
+    "vars": {
+      "APP_ORIGIN": "https://feat-preview-isolation-config-auxqent-ai-office.auxqent.workers.dev",
+      "TASK_EXECUTION_ENABLED": "false",
+      "TASK_MAINTENANCE_ENABLED": "false",
+      "AUTOMATION_SCHEDULER_ENABLED": "false",
+      "AUTOMATION_RUN_RECOVERY_ENABLED": "false",
+      "DATA_RETENTION_ENABLED": "false"
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "auxqent-ai-office-preview-db",
+        "database_id": "92bfeabc-99b8-4b3b-a444-81324ddcec0b",
+        "migrations_dir": "db/migrations"
+      }
+    ]
+  }
+}
