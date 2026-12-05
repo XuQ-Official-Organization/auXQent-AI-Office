@@ -68,19 +68,23 @@ async function signState(payload: string, secret: string): Promise<string> {
 }
 
 async function verifyState(value: string, secret: string): Promise<Record<string, unknown> | null> {
-  const split = value.lastIndexOf(".");
-  if (split < 1) return null;
-  const payload = value.slice(0, split);
-  let signature: Uint8Array;
-  try { signature = fromBase64url(value.slice(split + 1)); } catch { return null; }
-  const signatureBuffer = new Uint8Array(signature).buffer as ArrayBuffer;
-  const payloadBuffer = encoder.encode(payload).buffer as ArrayBuffer;
-  const valid = await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBuffer, payloadBuffer);
-  if (!valid) return null;
   try {
+    const split = value.lastIndexOf(".");
+    if (split < 1) return null;
+    const payload = value.slice(0, split);
+    const signature = fromBase64url(value.slice(split + 1));
+    if (signature.length !== 32 || !payload || payload.length > 2048) return null;
+    const signatureBuffer = new Uint8Array(signature).buffer as ArrayBuffer;
+    const payloadBuffer = encoder.encode(payload).buffer as ArrayBuffer;
+    const valid = await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBuffer, payloadBuffer);
+    if (!valid) return null;
     const parsed: unknown = JSON.parse(decoder.decode(fromBase64url(payload)));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
-  } catch { return null; }
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 async function sha256(value: string): Promise<string> {
@@ -315,10 +319,15 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
       return redirect("/?auth_error=invalid_callback", [clear]);
     }
     const stateData = await verifyState(signedCookie, env.OAUTH_STATE_SIGNING_KEY!);
-    const issuedAt = Number(stateData?.issuedAt);
+    const issuedAt = stateData?.issuedAt;
     const verifier = typeof stateData?.verifier === "string" ? stateData.verifier : "";
-    if (!stateData || stateData.state !== returnedState || !verifier ||
-        !Number.isFinite(issuedAt) || Date.now() - issuedAt > STATE_MAX_AGE_MS || issuedAt > Date.now() + 30_000) {
+    if (!stateData ||
+        typeof stateData.state !== "string" ||
+        !/^[A-Za-z0-9_-]{43}$/.test(returnedState) ||
+        stateData.state !== returnedState ||
+        !/^[A-Za-z0-9_-]{43}$/.test(verifier) ||
+        typeof issuedAt !== "number" || !Number.isFinite(issuedAt) ||
+        Date.now() - issuedAt > STATE_MAX_AGE_MS || issuedAt > Date.now() + 30_000) {
       try { await audit(env, request, "login_failed", undefined, "STATE_INVALID"); } catch { /* avoid leaking details */ }
       return redirect("/?auth_error=invalid_state", [clear]);
     }
