@@ -570,6 +570,17 @@ async function openView(viewName) {
   }
 }
 
+async function hasGitHubSession() {
+  try {
+    const response = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) return false;
+    const session = await response.json();
+    return session.authenticated === true;
+  } catch {
+    return false;
+  }
+}
+
 async function refresh() {
   try {
     await api("/api/health");
@@ -578,7 +589,7 @@ async function refresh() {
     const me = await api("/api/me");
     currentMember = me.member;
     $("sign-in-button").hidden = true;
-    $("sign-out-button").hidden = false;
+    $("sign-out-button").hidden = !(await hasGitHubSession());
     await refreshUnreadNotificationCount();
     $("new-task-button").disabled = false;
     setNotice("Workspace connected", "Your authenticated identity and active organization membership were verified.", "success");
@@ -587,8 +598,9 @@ async function refresh() {
     $("system-status").textContent = "Setup required";
     $("system-status").previousElementSibling.style.background = "var(--orange)";
     currentMember = null;
-    $("sign-in-button").hidden = false;
-    $("sign-out-button").hidden = true;
+    const githubSessionActive = await hasGitHubSession();
+    $("sign-in-button").hidden = githubSessionActive;
+    $("sign-out-button").hidden = !githubSessionActive;
     $("new-task-button").disabled = true;
     if (error.code === "MEMBERSHIP_REQUIRED") {
       $("bootstrap-button").hidden = false;
