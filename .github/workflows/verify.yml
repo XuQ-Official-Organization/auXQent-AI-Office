@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/provider-ready-disabled
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
