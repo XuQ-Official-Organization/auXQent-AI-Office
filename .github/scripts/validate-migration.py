@@ -71,5 +71,34 @@ auth_rate_columns = {row[1] for row in connection.execute("PRAGMA table_info(aut
 if not {"ip_hash", "window_start", "request_count", "updated_at"}.issubset(auth_rate_columns):
     raise SystemExit("auth_rate_limits schema is incomplete")
 
+
+retention_trigger = connection.execute(
+    "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_auth_audit_retention'"
+).fetchone()
+if not retention_trigger:
+    raise SystemExit("authentication audit retention trigger is missing")
+
+connection.execute(
+    "INSERT INTO auth_audit_log (id, event, client_ip_hash, user_agent, created_at) "
+    "VALUES ('retention-30d', 'login_started', 'hashed-ip', 'bounded-agent', datetime('now', '-31 days'))"
+)
+connection.execute(
+    "INSERT INTO auth_audit_log (id, event) VALUES ('retention-trigger', 'login_started')"
+)
+retained_metadata = connection.execute(
+    "SELECT client_ip_hash, user_agent FROM auth_audit_log WHERE id = 'retention-30d'"
+).fetchone()
+if retained_metadata != (None, None):
+    raise SystemExit("authentication audit metadata was not cleared after 30 days")
+
+connection.execute(
+    "INSERT INTO auth_audit_log (id, event, created_at) "
+    "VALUES ('retention-180d', 'login_started', datetime('now', '-181 days'))"
+)
+if connection.execute(
+    "SELECT 1 FROM auth_audit_log WHERE id = 'retention-180d'"
+).fetchone():
+    raise SystemExit("authentication audit event was not deleted after 180 days")
+
 print(f"Validated {len(migration_paths)} migrations: {len(required_tables)} required tables and critical columns present.")
 connection.close()
