@@ -43,7 +43,7 @@ GitHub recommends validating organization access at each new authentication and 
 - Opaque session ID: 32 random bytes from Web Crypto; SHA-256 hash stored in D1.
 - Absolute lifetime: 24 hours. Idle lifetime: 1 hour, checked server-side.
 - Update `last_seen_at` at a bounded interval (for example, no more than once every five minutes) to avoid unnecessary D1 writes.
-- Logout revokes the server-side session and clears the cookie.
+- Logout revokes the server-side session and clears the cookie. On each new session insert, a D1 trigger prunes expired sessions and sessions revoked for more than 30 days.
 - Role and membership status are re-read from D1 for each protected request, so local suspension and role changes take effect immediately.
 - GitHub organization membership is checked at login. With no GitHub access token retained, removal from the GitHub organization may remain effective in an existing session until its bounded expiry; document and test this maximum revocation window. Do not store long-lived GitHub access tokens merely to avoid this bounded window without a separate security review.
 
