@@ -108,7 +108,7 @@ describe("owner role synchronization and tenant membership", () => {
     role: "owner" as const,
   };
 
-  function membershipEnv(rows: unknown[], existingMember = { id: "member-1", status: "active" }) {
+  function membershipEnv(rows: unknown[], existingMember: { id: string; status: string } | null = { id: "member-1", status: "active" }) {
     const calls: Array<{ sql: string; values: unknown[] }> = [];
     const DB = {
       prepare(sql: string) {
