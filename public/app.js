@@ -577,13 +577,19 @@ async function refresh() {
     $("system-status").previousElementSibling.style.background = "var(--green)";
     const me = await api("/api/me");
     currentMember = me.member;
+    $("sign-in-button").hidden = true;
+    $("sign-out-button").hidden = false;
     await refreshUnreadNotificationCount();
     $("new-task-button").disabled = false;
-    setNotice("Workspace connected", "Your Cloudflare Access identity and organization membership were verified.", "success");
+    setNotice("Workspace connected", "Your authenticated identity and active organization membership were verified.", "success");
     await openView(document.querySelector(".nav-item.active")?.dataset.view || "overview");
   } catch (error) {
     $("system-status").textContent = "Setup required";
     $("system-status").previousElementSibling.style.background = "var(--orange)";
+    currentMember = null;
+    $("sign-in-button").hidden = false;
+    $("sign-out-button").hidden = true;
+    $("new-task-button").disabled = true;
     if (error.code === "MEMBERSHIP_REQUIRED") {
       $("bootstrap-button").hidden = false;
       $("accept-invitation-button").hidden = false;
@@ -596,6 +602,10 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("sign-out-button").addEventListener("click", async () => {
+  try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { origin: location.origin } }); }
+  finally { location.assign("/"); }
+});
 $("organization-settings-button").addEventListener("click", async () => {
   $("organization-settings-error").textContent = "";
   try {
