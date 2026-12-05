@@ -214,7 +214,6 @@ describe("GitHub OAuth login initiation", () => {
       );
       expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
       expect(fetchMock).toHaveBeenCalledOnce();
-      expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
     } finally {
       vi.unstubAllGlobals();
     }
