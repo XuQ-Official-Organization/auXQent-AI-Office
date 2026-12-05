@@ -1,32 +1,24 @@
-# Preserved Command Center AI Operations work
+# Isolated AI Operations transfer workspace
 
-This branch is reserved for transferring AI Operations implementation work out of the XûQ Central Command Center repository.
+This branch preserves AI Operations source work from XûQ Central Command Center PR #17 for selective reconciliation into aûXQént AI Office.
 
-Source: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center/tree/feat/unified-management-architecture
-Source commit: f4f03a569e0f1620b3833e5e00975f9517103361
+- Source repository: https://github.com/XuQ-Official-Organization/XuQ-Central-Command-Center
+- Source branch: `feat/unified-management-architecture`
+- Source commit at transfer: `fdafd06a7a2d4b11d4be0083be4ac96288cd65e4`
+- Destination branch: `transfer/command-center-ai-operations`
+- Imported files: 56 source files, stored under `source/` without overwriting active AI Office files.
 
-The source branch contains migrations 0008–0023, AI Operations service modules, API routes, UI work, and tests. The destination AI Office already has overlapping Task Engine, orchestration, automation, policy, and execution implementations. These must be reconciled selectively—not blindly copied over active files or migrations.
+## Preserved domains
 
-No production data, secrets, runtime configuration, or deployment has been changed. This branch is an isolated transfer workspace. Each imported component must be adapted to the AI Office schema, architecture, and migration sequence and verified before integration.
+Task Engine and task lifecycle; AI Workforce; Knowledge; Orchestration and Central Agent; AI Offices; Messenger; Automation planning; AI Provider control plane; MCP registry; Analytics; Monitoring; Administration; approval and action-policy foundations.
 
-## Transfer scope
+## Transfer rules
 
-- Task Engine and task-run lifecycle
-- AI Workforce / agent registry
-- Knowledge library
-- Orchestration and Central Agent
-- AI Offices and Messenger
-- Automation planning
-- AI Provider control plane
-- MCP registry
-- Analytics and Monitoring
-- Administration and approval/security controls
+1. This is an isolated source snapshot, not a live integration or production-ready port.
+2. Compare every module against existing AI Office code before adoption; do not overwrite existing implementations.
+3. Reconcile migration dependencies and renumber/adapt migrations to the AI Office sequence. Do not apply imported migrations directly.
+4. Port only missing capabilities into native AI Office paths and update tests.
+5. Keep paid AI, autonomous task/automation execution, provider mutations, and external MCP execution disabled until separately approved.
+6. Do not deploy or merge this branch without separate approval.
 
-## Required next steps
-
-1. Compare each source service and migration against the existing AI Office implementation.
-2. Identify genuinely missing capabilities and avoid duplicate services/tables/routes.
-3. Port only missing functionality into native AI Office paths.
-4. Renumber and reconcile migrations against the existing db/migrations sequence.
-5. Integrate relevant tests and run the complete AI Office CI suite.
-6. Keep execution, paid AI, external MCP, and production changes disabled until separately approved.
+The source Command Center branch remains unchanged during this preservation step. No production data, secrets, settings, or deployments were modified.
