@@ -199,6 +199,25 @@ describe("GitHub OAuth login initiation", () => {
 
 
 
+  it("rejects a malformed signed-state payload without throwing", async () => {
+    const env = loginEnv();
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const request = new Request(
+      `https://office.example.test/auth/callback?code=one-time-code&state=${state}`,
+      {
+        headers: {
+          "cf-connecting-ip": "203.0.113.10",
+          cookie: "__Host-auxqent_oauth=%%%invalid-payload%%%.AA",
+        },
+      },
+    );
+    await expect(handleGitHubAuthRoute(request, env)).resolves.toMatchObject({
+      status: 302,
+    });
+    const response = await handleGitHubAuthRoute(request, env);
+    expect(response?.headers.get("location")).toContain("auth_error=invalid_state");
+  });
+
   it("rejects an expired OAuth state before contacting GitHub", async () => {
     const secret = "test-state-signing-key-with-at-least-32-bytes";
     const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
