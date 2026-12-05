@@ -285,7 +285,7 @@ describe("GitHub OAuth login initiation", () => {
         }),
         env,
       );
-      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(response?.headers.get("location")).toContain("auth_error=token_exchange_failed");
       expect(fetchMock).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();
@@ -314,7 +314,7 @@ describe("GitHub OAuth login initiation", () => {
         }),
         env,
       );
-      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(response?.headers.get("location")).toContain("auth_error=owner_access_required");
       expect(fetchMock).toHaveBeenCalledTimes(4);
       expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
     } finally {
@@ -344,7 +344,7 @@ describe("GitHub OAuth login initiation", () => {
         }),
         env,
       );
-      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(response?.headers.get("location")).toContain("auth_error=owner_access_required");
       expect(fetchMock).toHaveBeenCalledTimes(4);
       expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
     } finally {
@@ -373,7 +373,7 @@ describe("GitHub OAuth login initiation", () => {
         }),
         env,
       );
-      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(response?.headers.get("location")).toContain("auth_error=verified_email_required");
       expect(fetchMock).toHaveBeenCalledTimes(3);
       expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
     } finally {
