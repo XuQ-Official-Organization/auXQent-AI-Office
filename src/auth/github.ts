@@ -87,7 +87,7 @@ async function keyedHash(value: string, secret: string): Promise<string> {
 async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean> {
   const ip = request.headers.get("cf-connecting-ip");
   if (!ip) return false;
-  const ipHash = await keyedHash(ip, env.OAUTH_STATE_SIGNING_KEY!);
+  const ipHash = await keyedHash(`rate-limit:${ip}`, env.OAUTH_STATE_SIGNING_KEY!);
   const now = Date.now();
   const windowStart = new Date(Math.floor(now / 600_000) * 600_000).toISOString();
   await env.DB.prepare("INSERT INTO auth_rate_limits (ip_hash, window_start, request_count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET request_count = CASE WHEN auth_rate_limits.window_start = excluded.window_start THEN auth_rate_limits.request_count + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at")
@@ -100,7 +100,7 @@ async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean
 }
 async function audit(env: Env, request: Request, event: string, identity?: GitHubIdentity, detailCode?: string): Promise<void> {
   const ip = request.headers.get("cf-connecting-ip");
-  const ipHash = ip ? await keyedHash(ip, env.OAUTH_STATE_SIGNING_KEY || "") : null;
+  const ipHash = ip ? await keyedHash(`audit:${ip}`, env.OAUTH_STATE_SIGNING_KEY || "") : null;
   await env.DB.prepare(`INSERT INTO auth_audit_log
     (id, event, github_user_id, github_login, client_ip_hash, user_agent, detail_code)
     VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -271,7 +271,7 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
       const now = Date.now();
       const expiresAt = new Date(now + SESSION_ABSOLUTE_MS).toISOString();
       const clientIp = request.headers.get("cf-connecting-ip");
-      const clientIpHash = clientIp ? await keyedHash(clientIp, env.OAUTH_STATE_SIGNING_KEY!) : null;
+      const clientIpHash = clientIp ? await keyedHash(`audit:${clientIp}`, env.OAUTH_STATE_SIGNING_KEY!) : null;
       await env.DB.batch([
         env.DB.prepare(`INSERT INTO auth_sessions
           (session_hash, github_user_id, github_login, email, display_name, last_seen_at, expires_at)
