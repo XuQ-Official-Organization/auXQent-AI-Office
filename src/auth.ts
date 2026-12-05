@@ -39,7 +39,8 @@ export async function verifyAccessIdentity(request: Request, env: Env): Promise<
       await env.DB.prepare(`UPDATE organization_members
         SET role = 'viewer'
         WHERE role = 'owner'
-          AND member_id IN (SELECT id FROM members WHERE lower(email) = lower(?) )`)
+          AND organization_id IN (SELECT id FROM organizations WHERE slug = 'xuq-nexus')
+          AND member_id IN (SELECT id FROM members WHERE lower(email) = lower(?))`)
         .bind(identity.email).run();
     } catch {
       throw new AuthError("OWNER_REVOCATION_UNAVAILABLE", "Access could not be safely revalidated.");
