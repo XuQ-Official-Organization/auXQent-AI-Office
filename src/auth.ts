@@ -50,7 +50,7 @@ export async function requireMember(request: Request, env: Env): Promise<Authent
   const identity = await verifyAccessIdentity(request, env);
   const requestedOrganizationId = request.headers.get("x-organization-id");
 
-  const member = await env.DB.prepare(
+  let member = await env.DB.prepare(
     "SELECT id, status FROM members WHERE lower(email) = lower(?)"
   ).bind(identity.email).first<{ id: string; status: string }>();
 
@@ -58,21 +58,33 @@ export async function requireMember(request: Request, env: Env): Promise<Authent
     throw new AuthError("MEMBER_SUSPENDED", "This workspace account is suspended.");
   }
 
-  const memberId = member?.id || crypto.randomUUID();
   if (!member) {
     await env.DB.prepare(
-      "INSERT INTO members (id, email, display_name, status) VALUES (?, ?, ?, 'active')"
-    ).bind(memberId, identity.email, identity.displayName).run();
-  } else if (member.status === "invited") {
+      "INSERT INTO members (id, email, display_name, status) VALUES (?, ?, ?, 'active') ON CONFLICT(email) DO NOTHING"
+    ).bind(crypto.randomUUID(), identity.email, identity.displayName).run();
+    member = await env.DB.prepare(
+      "SELECT id, status FROM members WHERE lower(email) = lower(?)"
+    ).bind(identity.email).first<{ id: string; status: string }>();
+  }
+  if (!member) {
+    throw new AuthError("MEMBER_PROVISIONING_FAILED", "The verified owner account could not be initialized.");
+  }
+  if (member.status === "suspended") {
+    throw new AuthError("MEMBER_SUSPENDED", "This workspace account is suspended.");
+  }
+
+  const memberId = member.id;
+  if (member.status === "invited") {
     await env.DB.prepare(
       "UPDATE members SET status = 'active', display_name = COALESCE(display_name, ?) WHERE id = ? AND status = 'invited'"
     ).bind(identity.displayName, memberId).run();
   }
 
-  // A verified current GitHub owner is dynamically synchronized to every active workspace tenant.
-  // Suspended local memberships remain suspended and are never silently reactivated.
+  // XûQ Nexus is the single internal workspace initialized by /api/bootstrap.
+  // Never grant an owner membership in unrelated tenant organizations.
   await env.DB.prepare(`INSERT INTO organization_members (organization_id, member_id, role, status)
-    SELECT id, ?, 'owner', 'active' FROM organizations WHERE status = 'active'
+    SELECT id, ?, 'owner', 'active' FROM organizations
+    WHERE slug = 'xuq-nexus' AND status = 'active'
     ON CONFLICT(organization_id, member_id) DO UPDATE SET role = 'owner'
     WHERE organization_members.status = 'active'`).bind(memberId).run();
 
