@@ -475,7 +475,29 @@ async function loadOverview() {
 async function openView(viewName) {
   activeView = viewName;
   const config = sectionConfig[viewName] || sectionConfig.overview;
-  document.querySelectorAll(".nav-item").forEach((button) => {
+  const authErrorMessages = {
+  invalid_callback: "GitHub returned an incomplete sign-in response. Start a fresh sign-in.",
+  invalid_state: "The sign-in request expired or could not be validated. Start a fresh sign-in.",
+  token_exchange_failed: "GitHub could not complete the authorization code exchange. Wait briefly, then try once.",
+  github_api_unavailable: "GitHub could not verify the account right now. Check GitHub status and retry later.",
+  verified_email_required: "Your GitHub account needs a verified primary email address.",
+  owner_access_required: "This GitHub account is not currently an organization owner.",
+  access_denied: "This account is not authorized for this workspace.",
+  sign_in_failed: "Sign-in could not be completed. The failure was recorded for diagnosis."
+};
+const authError = new URLSearchParams(location.search).get("auth_error");
+if (authError && authErrorMessages[authError]) {
+  setNotice("GitHub sign-in issue", authErrorMessages[authError], "error");
+  history.replaceState(null, "", location.pathname + location.hash);
+}
+$("sign-in-button").addEventListener("click", () => {
+  const button = $("sign-in-button");
+  button.setAttribute("aria-disabled", "true");
+  button.textContent = "Connecting to GitHub…";
+  button.style.pointerEvents = "none";
+});
+
+document.querySelectorAll(".nav-item").forEach((button) => {
     button.classList.toggle("active", button.dataset.view === viewName);
   });
   document.querySelectorAll(".view").forEach((view) => view.classList.remove("active"));
