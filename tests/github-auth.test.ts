@@ -170,6 +170,49 @@ describe("GitHub OAuth login initiation", () => {
   });
 });
 
+
+describe("provider-independent session and logout routes", () => {
+  it("reports no GitHub session without requiring GitHub OAuth configuration", async () => {
+    const env = database(null);
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/session"),
+      env,
+    );
+    expect(response?.status).toBe(200);
+    await expect(response?.json()).resolves.toEqual({ authenticated: false });
+    expect(env.prepare).not.toHaveBeenCalled();
+  });
+
+  it("clears a stale session cookie when OAuth configuration is unavailable", async () => {
+    const env = database(null) as unknown as Env & { APP_ORIGIN: string };
+    env.APP_ORIGIN = "https://office.example.test";
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/logout", {
+        method: "POST",
+        headers: { origin: "https://office.example.test" },
+      }),
+      env,
+    );
+    expect(response?.status).toBe(303);
+    expect(response?.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+  });
+
+  it("rejects cross-origin logout", async () => {
+    const env = database(null) as unknown as Env & { APP_ORIGIN: string };
+    env.APP_ORIGIN = "https://office.example.test";
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/logout", {
+        method: "POST",
+        headers: { origin: "https://attacker.example.test" },
+      }),
+      env,
+    );
+    expect(response?.status).toBe(403);
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+  });
+});
+
 describe("GitHub workspace admission", () => {
   const invitedIdentity: GitHubIdentity = {
     email: "invited@example.test",
