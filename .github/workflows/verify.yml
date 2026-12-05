@@ -123,7 +123,13 @@ jobs:
           set -euo pipefail
           output="$(npx wrangler preview --name "feat-github-oauth-auth" --json)"
           printf '%s\n' "$output"
-          preview_url="$(printf '%s\n' "$output" | jq -er '.preview.urls[0]')"
+          # Wrangler may emit human-readable progress lines before its JSON payload.
+          json="$(printf '%s\n' "$output" | sed -n '/^{/,$p')"
+          if [[ -z "$json" ]]; then
+            echo "::error::Wrangler did not return a JSON Preview result."
+            exit 1
+          fi
+          preview_url="$(printf '%s\n' "$json" | jq -er '.preview.urls[0]')"
           expected="https://feat-github-oauth-auth-auxqent-ai-office.auxqent.workers.dev"
           if [[ "$preview_url" != "$expected" ]]; then
             echo "::error::Unexpected Preview URL. Expected $expected, received $preview_url"
