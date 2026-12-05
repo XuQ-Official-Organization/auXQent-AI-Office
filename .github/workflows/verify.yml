@@ -58,6 +58,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      APP_OAUTH_CLIENT_SECRET: ${{ secrets.APP_OAUTH_CLIENT_SECRET }}
+      OAUTH_STATE_SIGNING_KEY: ${{ secrets.OAUTH_STATE_SIGNING_KEY }}
     steps:
       - name: Checkout approved branch
         uses: actions/checkout@v4
@@ -67,8 +69,8 @@ jobs:
       - name: Verify required credentials are configured
         shell: bash
         run: |
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$APP_PRIVATE_KEY" ]]; then
-            echo "::error::Preview deployment requires CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and APP_PRIVATE_KEY repository secrets."
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$APP_PRIVATE_KEY" || -z "$APP_OAUTH_CLIENT_SECRET" || -z "$OAUTH_STATE_SIGNING_KEY" ]]; then
+            echo "::error::Preview deployment requires Cloudflare credentials, APP_PRIVATE_KEY, APP_OAUTH_CLIENT_SECRET, and OAUTH_STATE_SIGNING_KEY repository secrets."
             exit 1
           fi
 
@@ -149,6 +151,13 @@ jobs:
         run: |
           set -euo pipefail
           printf '%s' "$APP_PRIVATE_KEY" | npx wrangler preview secret put GITHUB_APP_PRIVATE_KEY --name "feat-dynamic-org-owner-auth" --worker-name "auxqent-ai-office"
+
+      - name: Set branch-scoped OAuth credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$APP_OAUTH_CLIENT_SECRET" | npx wrangler preview secret put GITHUB_CLIENT_SECRET --name "feat-dynamic-org-owner-auth" --worker-name "auxqent-ai-office"
+          printf '%s' "$OAUTH_STATE_SIGNING_KEY" | npx wrangler preview secret put OAUTH_STATE_SIGNING_KEY --name "feat-dynamic-org-owner-auth" --worker-name "auxqent-ai-office"
 
       - name: Verify Preview health endpoint
         shell: bash
