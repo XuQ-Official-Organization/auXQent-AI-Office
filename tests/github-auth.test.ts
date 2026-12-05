@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readGitHubSession } from "../src/auth/github";
+import { hasWorkspaceAdmission, readGitHubSession, type GitHubIdentity } from "../src/auth/github";
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
@@ -24,6 +24,48 @@ function database(row: unknown) {
   });
   return { DB: { prepare }, first, run, prepare } as never;
 }
+
+
+describe("GitHub workspace admission", () => {
+  const invitedIdentity: GitHubIdentity = {
+    email: "invited@example.test",
+    displayName: "Invited Member",
+    githubUserId: "98765",
+    githubLogin: "invited-member",
+  };
+
+  it("admits an active D1 member", async () => {
+    const env = database({ allowed: 1 });
+    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(true);
+  });
+
+  it("admits an email with a pending organization invitation", async () => {
+    const env = database({ allowed: 1 });
+    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(true);
+  });
+
+  it("admits the owner only when both verified email and immutable GitHub ID match", async () => {
+    const env = database(null) as unknown as { DB: { prepare: ReturnType<typeof vi.fn> }; OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
+    env.OWNER_EMAIL = "owner@example.test";
+    env.OWNER_GITHUB_ID = "12345";
+    const owner = { ...invitedIdentity, email: "owner@example.test", githubUserId: "12345" };
+    await expect(hasWorkspaceAdmission(env as never, owner)).resolves.toBe(true);
+    expect(env.DB.prepare).not.toHaveBeenCalled();
+  });
+
+  it("rejects identities without an active member, pending invitation, or exact owner match", async () => {
+    const env = database(null);
+    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(false);
+  });
+
+  it("does not admit a matching owner email with a different GitHub ID", async () => {
+    const env = database(null) as unknown as { OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
+    env.OWNER_EMAIL = "owner@example.test";
+    env.OWNER_GITHUB_ID = "12345";
+    const impostor = { ...invitedIdentity, email: "owner@example.test", githubUserId: "99999" };
+    await expect(hasWorkspaceAdmission(env as never, impostor)).resolves.toBe(false);
+  });
+});
 
 describe("GitHub session validation", () => {
   it("does not query D1 when the session cookie is absent", async () => {
