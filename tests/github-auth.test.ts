@@ -102,7 +102,9 @@ describe("GitHub OAuth login initiation", () => {
     const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
     const tokenExchangeBodies: Array<{ code_verifier?: string; redirect_uri?: string }> = [];
+    const requestPolicies: Array<{ redirect?: RequestRedirect; cache?: RequestCache }> = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      requestPolicies.push({ redirect: init?.redirect, cache: init?.cache });
       const url = String(input);
       if (url === "https://github.com/login/oauth/access_token") {
         tokenExchangeBodies.push(JSON.parse(String(init?.body)) as { code_verifier?: string; redirect_uri?: string });
@@ -131,6 +133,8 @@ describe("GitHub OAuth login initiation", () => {
       expect(response?.headers.get("set-cookie")).toContain("__Host-auxqent_session=");
       expect(DB.batch).toHaveBeenCalledOnce();
       expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(requestPolicies).toHaveLength(4);
+      expect(requestPolicies.every((policy) => policy.redirect === "error" && policy.cache === "no-store")).toBe(true);
       expect(tokenExchangeBodies).toHaveLength(1);
       expect(tokenExchangeBodies[0]).toMatchObject({
         code_verifier: verifier,
@@ -399,6 +403,21 @@ describe("GitHub session validation", () => {
       displayName: "Workspace Owner",
       lastSeenAt: now,
       expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      revokedAt: null,
+    });
+    const request = new Request("https://office.example.test/", { headers: { cookie: await sessionCookie(raw) } });
+    expect(await readGitHubSession(request, env)).toBeNull();
+  });
+
+  it("rejects a session timestamp that is implausibly in the future", async () => {
+    const raw = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = database({
+      githubUserId: "12345",
+      githubLogin: "owner",
+      email: "owner@example.test",
+      displayName: "Workspace Owner",
+      lastSeenAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+      expiresAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
       revokedAt: null,
     });
     const request = new Request("https://office.example.test/", { headers: { cookie: await sessionCookie(raw) } });
