@@ -310,7 +310,10 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
     const code = url.searchParams.get("code") || "";
     const returnedState = url.searchParams.get("state") || "";
     const signedCookie = cookie(request, OAUTH_COOKIE);
-    if (!code || code.length > 512 || !returnedState || !signedCookie) return redirect("/?auth_error=invalid_callback", [clear]);
+    if (!code || code.length > 512 || !returnedState || returnedState.length > 128 ||
+        !signedCookie || signedCookie.length > 4096) {
+      return redirect("/?auth_error=invalid_callback", [clear]);
+    }
     const stateData = await verifyState(signedCookie, env.OAUTH_STATE_SIGNING_KEY!);
     const issuedAt = Number(stateData?.issuedAt);
     const verifier = typeof stateData?.verifier === "string" ? stateData.verifier : "";
