@@ -37,7 +37,7 @@ async function verifyCloudflareAccess(request: Request, env: Env): Promise<Acces
   } catch {
     throw new AuthError("AUTH_INVALID", "The sign-in session could not be verified.");
   }
-  const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
+  const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
   if (!email) throw new AuthError("AUTH_EMAIL_MISSING", "The verified identity has no email claim.");
   const displayName = typeof payload.name === "string" ? payload.name : null;
   return { email, displayName, provider: "cloudflare_access" };
@@ -49,7 +49,7 @@ export async function verifyAccessIdentity(request: Request, env: Env): Promise<
   }
 
   const githubConfigured = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET &&
-    env.OAUTH_STATE_SIGNING_KEY && env.GITHUB_ORG && env.APP_ORIGIN);
+    env.OAUTH_STATE_SIGNING_KEY && env.OAUTH_STATE_SIGNING_KEY.length >= 32 && env.GITHUB_ORG && env.APP_ORIGIN);
   const accessConfigured = Boolean(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD);
   if (githubConfigured) {
     try {
