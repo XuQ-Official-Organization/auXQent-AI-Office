@@ -54,3 +54,17 @@ CREATE TABLE auth_rate_limits (
 
 CREATE INDEX idx_auth_rate_limits_updated
   ON auth_rate_limits (updated_at);
+
+-- Retain audit event codes for 180 days while clearing client metadata after 30 days.
+CREATE TRIGGER trg_auth_audit_retention
+AFTER INSERT ON auth_audit_log
+BEGIN
+  UPDATE auth_audit_log
+     SET client_ip_hash = NULL,
+         user_agent = NULL
+   WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days')
+     AND (client_ip_hash IS NOT NULL OR user_agent IS NOT NULL);
+
+  DELETE FROM auth_audit_log
+   WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-180 days');
+END;
