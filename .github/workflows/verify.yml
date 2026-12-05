@@ -42,3 +42,106 @@ jobs:
         run: python3 .github/scripts/validate-migration.py
       - name: Unit tests
         run: npm test
+
+  deploy-preview:
+    needs: typecheck-and-test
+    # Owner-controlled gate: no Preview is created until this repository variable is set to "true".
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.ref == 'feat/github-oauth-auth' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.ENABLE_PREVIEW_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout approved branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Verify required credentials are configured
+        shell: bash
+        run: |
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
+            echo "::error::Preview deployment is enabled, but CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is missing."
+            exit 1
+          fi
+
+      - name: Validate Preview isolation before deployment
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
+          const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          const expectedId = "92bfeabc-99b8-4b3b-a444-81324ddcec0b";
+          const expectedOrigin = "https://feat-github-oauth-auth-auxqent-ai-office.auxqent.workers.dev";
+          const previewD1 = config.previews?.d1_databases ?? [];
+          if (previewD1.length !== 1 ||
+              previewD1[0].binding !== "DB" ||
+              previewD1[0].database_id !== expectedId ||
+              previewD1[0].database_name !== "auxqent-ai-office-preview-db") {
+            throw new Error("Preview DB isolation mismatch; deployment stopped.");
+          }
+          if (config.previews?.vars?.APP_ORIGIN !== expectedOrigin) {
+            throw new Error("Preview APP_ORIGIN mismatch; deployment stopped.");
+          }
+          for (const key of [
+            "TASK_EXECUTION_ENABLED",
+            "TASK_MAINTENANCE_ENABLED",
+            "AUTOMATION_SCHEDULER_ENABLED",
+            "AUTOMATION_RUN_RECOVERY_ENABLED",
+            "DATA_RETENTION_ENABLED",
+          ]) {
+            if (config.previews?.vars?.[key] !== "false") {
+              throw new Error(`Preview execution gate ${key} is not disabled.`);
+            }
+          }
+          const version = String(pkg.devDependencies?.wrangler ?? "").replace(/^[^0-9]*/, "");
+          const [major, minor] = version.split(".").map(Number);
+          if (!(major > 4 || (major === 4 && minor >= 135))) {
+            throw new Error("Wrangler 4.135.0 or later is required for Worker Previews.");
+          }
+          console.log("Preview isolation checks passed.");
+          NODE
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-package-lock --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+
+      - name: Create or update Cloudflare Preview
+        id: preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(npx wrangler preview --name "feat-github-oauth-auth" --json)"
+          printf '%s\\n' "$output"
+          preview_url="$(printf '%s\\n' "$output" | jq -er '.preview.urls[0]')"
+          expected="https://feat-github-oauth-auth-auxqent-ai-office.auxqent.workers.dev"
+          if [[ "$preview_url" != "$expected" ]]; then
+            echo "::error::Unexpected Preview URL. Expected $expected, received $preview_url"
+            exit 1
+          fi
+          echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Preview health endpoint
+        shell: bash
+        run: |
+          response="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused "$PREVIEW_URL/api/health")"
+          printf '%s\\n' "$response" | jq -e '.status == "ok" and .database == "reachable"'
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
+
+      - name: Verify Preview UI response
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --output /dev/null --write-out "Preview UI HTTP %{http_code}\\n" "$PREVIEW_URL/"
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
