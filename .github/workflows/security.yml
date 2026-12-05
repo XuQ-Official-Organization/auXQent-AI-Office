@@ -2,9 +2,9 @@ name: Repository Security
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/provider-ready-disabled]
   pull_request:
-    branches: [main]
+    branches: [main, feat/provider-ready-disabled]
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:

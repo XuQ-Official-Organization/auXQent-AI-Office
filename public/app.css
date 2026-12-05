@@ -25,3 +25,5 @@
 #central-plan-records .record-row{align-items:flex-start}
 #central-plan-records .record-actions{max-width:230px;justify-content:flex-end}
 @media(max-width:680px){.form-row{grid-template-columns:1fr}#central-plan-records .record-row{flex-direction:column}#central-plan-records .record-actions{max-width:none;justify-content:flex-start}}
+
+[hidden]{display:none!important}

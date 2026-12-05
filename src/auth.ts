@@ -1,4 +1,5 @@
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
+import { readGitHubSession } from "./auth/github";
 import type { AuthenticatedMember, Env } from "./types";
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -6,6 +7,9 @@ const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 export interface AccessIdentity {
   email: string;
   displayName: string | null;
+  githubUserId?: string;
+  githubLogin?: string;
+  provider: "cloudflare_access" | "github";
 }
 
 function getJwks(teamDomain: string) {
@@ -18,30 +22,47 @@ function getJwks(teamDomain: string) {
   return { issuer, jwks };
 }
 
-export async function verifyAccessIdentity(request: Request, env: Env): Promise<AccessIdentity> {
+async function verifyCloudflareAccess(request: Request, env: Env): Promise<AccessIdentity> {
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
     throw new AuthError("AUTH_NOT_CONFIGURED", "Authentication is not configured.");
   }
-
   const token = request.headers.get("cf-access-jwt-assertion");
   if (!token) throw new AuthError("AUTH_REQUIRED", "Sign-in is required.");
-
   const { issuer, jwks } = getJwks(env.ACCESS_TEAM_DOMAIN);
   let payload: JWTPayload;
   try {
     ({ payload } = await jwtVerify(token, jwks, {
-      issuer,
-      audience: env.ACCESS_AUD,
-      algorithms: ["RS256"],
+      issuer, audience: env.ACCESS_AUD, algorithms: ["RS256"],
     }));
   } catch {
     throw new AuthError("AUTH_INVALID", "The sign-in session could not be verified.");
   }
-
-  const email = typeof payload.email === "string" ? payload.email.toLowerCase() : "";
+  const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
   if (!email) throw new AuthError("AUTH_EMAIL_MISSING", "The verified identity has no email claim.");
   const displayName = typeof payload.name === "string" ? payload.name : null;
-  return { email, displayName };
+  return { email, displayName, provider: "cloudflare_access" };
+}
+
+export async function verifyAccessIdentity(request: Request, env: Env): Promise<AccessIdentity> {
+  if (request.headers.has("cf-access-jwt-assertion")) {
+    return verifyCloudflareAccess(request, env);
+  }
+
+  const githubConfigured = Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET &&
+    env.OAUTH_STATE_SIGNING_KEY && env.OAUTH_STATE_SIGNING_KEY.length >= 32 && env.GITHUB_ORG && env.APP_ORIGIN);
+  const accessConfigured = Boolean(env.ACCESS_TEAM_DOMAIN && env.ACCESS_AUD);
+  if (githubConfigured) {
+    try {
+      const identity = await readGitHubSession(request, env);
+      if (identity) return { ...identity, provider: "github" };
+    } catch {
+      throw new AuthError("AUTH_SESSION_UNAVAILABLE", "The sign-in session could not be verified.");
+    }
+  }
+  if (!githubConfigured && !accessConfigured) {
+    throw new AuthError("AUTH_NOT_CONFIGURED", "Authentication is not configured.");
+  }
+  throw new AuthError("AUTH_REQUIRED", "Sign-in is required.");
 }
 
 export async function requireMember(request: Request, env: Env): Promise<AuthenticatedMember> {
@@ -65,7 +86,6 @@ export async function requireMember(request: Request, env: Env): Promise<Authent
     : env.DB.prepare(sql).bind(identity.email);
   const memberships = await statement.all<AuthenticatedMember>();
   const rows = memberships.results || [];
-
   if (rows.length === 0) {
     throw new AuthError("MEMBERSHIP_REQUIRED", "This account is not an active member of the selected organization.");
   }

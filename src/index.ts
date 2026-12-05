@@ -9,6 +9,7 @@ import { cancelPendingAutomationRun, recoverExpiredAutomationRuns, type Automati
 import { purgeExpiredRetentionData, validateRetentionPolicyInput, type RetentionDatabase } from "./retention";
 import { runTaskExecutionTick } from "./task-executor";
 import { encryptProviderCredential } from "./provider-vault";
+import { handleGitHubAuthRoute } from "./auth/github";
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
@@ -217,6 +218,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     }
   }
 
+  const authResponse = await handleGitHubAuthRoute(request, env);
+  if (authResponse) return authResponse;
+
   if (url.pathname === "/api/health" && request.method === "GET") {
     try {
       await env.DB.prepare("SELECT 1 AS ok").first();
@@ -231,8 +235,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (request.headers.get("origin") !== expectedOrigin) {
       return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
     }
-    if (!env.OWNER_EMAIL) {
-      return error("BOOTSTRAP_NOT_CONFIGURED", "The owner email has not been configured.", 503, requestId);
+    if (!env.OWNER_EMAIL || (Boolean(env.GITHUB_CLIENT_ID) && !env.OWNER_GITHUB_ID)) {
+      return error("BOOTSTRAP_NOT_CONFIGURED", "The owner identity has not been fully configured.", 503, requestId);
     }
 
     let identity: Awaited<ReturnType<typeof verifyAccessIdentity>>;
@@ -246,7 +250,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return error("AUTH_ERROR", "The sign-in identity could not be verified.", 503, requestId);
     }
 
-    if (identity.email !== env.OWNER_EMAIL.trim().toLowerCase()) {
+    if (identity.email !== env.OWNER_EMAIL.trim().toLowerCase() ||
+        (identity.provider === "github" && identity.githubUserId !== env.OWNER_GITHUB_ID)) {
       return error("OWNER_ONLY", "Only the configured workspace owner may initialize this organization.", 403, requestId);
     }
 

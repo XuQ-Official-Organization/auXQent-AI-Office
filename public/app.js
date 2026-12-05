@@ -570,6 +570,20 @@ async function openView(viewName) {
   }
 }
 
+async function getGitHubSessionStatus() {
+  try {
+    const response = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
+    if (!response.ok) return { authenticated: false, canBootstrap: false };
+    const session = await response.json();
+    return {
+      authenticated: session.authenticated === true,
+      canBootstrap: session.canBootstrap === true,
+    };
+  } catch {
+    return { authenticated: false, canBootstrap: false };
+  }
+}
+
 async function refresh() {
   try {
     await api("/api/health");
@@ -577,17 +591,22 @@ async function refresh() {
     $("system-status").previousElementSibling.style.background = "var(--green)";
     const me = await api("/api/me");
     currentMember = me.member;
+    $("sign-in-button").hidden = true;
+    $("sign-out-button").hidden = !(await getGitHubSessionStatus()).authenticated;
     await refreshUnreadNotificationCount();
     $("new-task-button").disabled = false;
-    setNotice("Workspace connected", "Your Cloudflare Access identity and organization membership were verified.", "success");
+    setNotice("Workspace connected", "Your authenticated identity and active organization membership were verified.", "success");
     await openView(document.querySelector(".nav-item.active")?.dataset.view || "overview");
   } catch (error) {
     $("system-status").textContent = "Setup required";
     $("system-status").previousElementSibling.style.background = "var(--orange)";
-    if (error.code === "MEMBERSHIP_REQUIRED") {
-      $("bootstrap-button").hidden = false;
-      $("accept-invitation-button").hidden = false;
-    }
+    currentMember = null;
+    const sessionStatus = await getGitHubSessionStatus();
+    $("sign-in-button").hidden = sessionStatus.authenticated;
+    $("sign-out-button").hidden = !sessionStatus.authenticated;
+    $("bootstrap-button").hidden = !(error.code === "MEMBERSHIP_REQUIRED" && sessionStatus.canBootstrap);
+    $("new-task-button").disabled = true;
+    $("accept-invitation-button").hidden = error.code !== "MEMBERSHIP_REQUIRED";
     setNotice("Sign-in or workspace setup required", error.message, "error");
   }
 }
@@ -596,6 +615,10 @@ document.querySelectorAll(".nav-item").forEach((button) => {
   button.addEventListener("click", () => openView(button.dataset.view));
 });
 $("refresh-button").addEventListener("click", refresh);
+$("sign-out-button").addEventListener("click", async () => {
+  try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { accept: "text/plain" } }); }
+  finally { location.assign("/"); }
+});
 $("organization-settings-button").addEventListener("click", async () => {
   $("organization-settings-error").textContent = "";
   try {
