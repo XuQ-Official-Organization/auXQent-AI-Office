@@ -211,10 +211,8 @@ describe("GitHub OAuth login initiation", () => {
         },
       },
     );
-    await expect(handleGitHubAuthRoute(request, env)).resolves.toMatchObject({
-      status: 302,
-    });
     const response = await handleGitHubAuthRoute(request, env);
+    expect(response?.status).toBe(302);
     expect(response?.headers.get("location")).toContain("auth_error=invalid_state");
   });
 
