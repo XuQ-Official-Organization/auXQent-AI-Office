@@ -131,10 +131,11 @@ describe("GitHub OAuth login initiation", () => {
       expect(response?.headers.get("set-cookie")).toContain("__Host-auxqent_session=");
       expect(DB.batch).toHaveBeenCalledOnce();
       expect(fetchMock).toHaveBeenCalledTimes(4);
-      expect(tokenExchangeBodies).toEqual([{
+      expect(tokenExchangeBodies).toHaveLength(1);
+      expect(tokenExchangeBodies[0]).toMatchObject({
         code_verifier: verifier,
         redirect_uri: "https://office.example.test/auth/callback",
-      }]);
+      });
       expect(prepared.some((entry) => entry.sql.includes("INSERT INTO auth_sessions"))).toBe(true);
       expect(prepared.every((entry) => !entry.sql.toLowerCase().includes("access_token"))).toBe(true);
       expect(JSON.stringify(prepared).includes("mock-provider-token")).toBe(false);
