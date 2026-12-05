@@ -28,6 +28,7 @@
     "vars": {
       "APP_ORIGIN": "https://feat-dynamic-org-owner-auth-auxqent-ai-office.auxqent.workers.dev",
       "GITHUB_ORG": "XuQ-Official-Organization",
+      "GITHUB_CLIENT_ID": "Iv23lijhMBYr2e1zBtIJ",
       "GITHUB_APP_ID": "6069366",
       "GITHUB_APP_INSTALLATION_ID": "189266252",
       "TASK_EXECUTION_ENABLED": "false",
