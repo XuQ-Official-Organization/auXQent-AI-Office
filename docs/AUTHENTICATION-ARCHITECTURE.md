@@ -1,6 +1,6 @@
 # Authentication Architecture Decision — GitHub OAuth
 
-**Status:** Proposed for implementation  
+**Status:** Implemented on feature branch; pending final review and owner-side OAuth configuration  
 **Date:** 2026-12-05  
 **Scope:** aûXQént AI Office Worker authentication only  
 **Production impact:** None. This decision document does not change Worker settings, secrets, D1, or deployment.
@@ -19,10 +19,10 @@ Add GitHub OAuth 2.0 Authorization Code flow with PKCE as the primary no-card id
 
 - Request only `read:org user:email`; do not request `repo`, `admin:org`, or write scopes.
 - Use the authenticated-user endpoint to obtain the immutable numeric GitHub user ID and login.
-- Require a verified primary email from the authenticated user's email list; map that email to the existing D1 `members` record.
+- Require a verified primary email from the authenticated user's email list; map that email to an active D1 member, a pending invitation, or the exact pinned owner identity before issuing a session.
 - Verify active membership in `XuQ-Official-Organization` using the authenticated user's organization-membership endpoint. Treat missing membership, non-active membership, API errors, and insufficient scopes as denial; do not fall back to public membership data.
 - Configure the owner using immutable `OWNER_GITHUB_ID`, not a mutable login name. Retain `OWNER_EMAIL` only for the existing bootstrap/member mapping contract.
-- D1 remains the source of application roles and tenant authorization. GitHub organization membership is an additional admission check, not a replacement for D1 membership.
+- D1 remains the source of application roles and tenant authorization. GitHub organization membership is an additional admission check, not a replacement for D1 membership. Pending invitees cannot use ordinary protected APIs until invitation acceptance creates/activates their D1 membership.
 
 GitHub recommends validating organization access at each new authentication and storing the durable user ID. See:
 - https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
@@ -33,7 +33,7 @@ GitHub recommends validating organization access at each new authentication and 
 
 1. `GET /auth/login` creates cryptographically random `state` and PKCE verifier/challenge (S256), signs the short-lived state payload with a Worker-only HMAC key, sets a Secure HttpOnly SameSite=Lax `__Host-` cookie, then redirects to GitHub.
 2. `GET /auth/callback` verifies cookie signature, state equality, age, and callback path; exchanges the one-time code server-to-server with the exact redirect URI and PKCE verifier; obtains the GitHub user ID, login, verified primary email, and active organization membership.
-3. Resolve the verified email to an active D1 member. Reject users without a matching active member record. Invitation acceptance remains a separate authenticated flow and must not create a member merely because a GitHub account belongs to the organization.
+3. Admit only an active D1 member, an email with a pending unexpired invitation to an active D1 organization, or the configured owner whose verified email and immutable GitHub numeric ID both match. A pending invitee receives a limited session so they can use the separate invitation-acceptance route; ordinary protected APIs still require active D1 membership. The pinned owner may sign in before bootstrap so the owner-only bootstrap route remains reachable.
 4. Create a fresh random 256-bit opaque session ID. Store only its SHA-256 hash in D1 and issue the raw ID only in a Secure HttpOnly SameSite=Lax `__Host-` cookie.
 5. Every protected API request validates the session hash, expiry, revocation, idle timeout, and current D1 membership/role. Never trust a client-supplied user ID, role, organization ID, or email.
 
