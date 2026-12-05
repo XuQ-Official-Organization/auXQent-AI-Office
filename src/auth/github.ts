@@ -77,6 +77,18 @@ async function sha256(value: string): Promise<string> {
   return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
 }
 
+async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean> {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip) return false;
+  const ipHash = await sha256(ip);
+  const now = Date.now();
+  const windowStart = new Date(Math.floor(now / 600_000) * 600_000).toISOString();
+  await env.DB.prepare("INSERT INTO auth_rate_limits (ip_hash, window_start, request_count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET request_count = CASE WHEN auth_rate_limits.window_start = excluded.window_start THEN auth_rate_limits.request_count + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at")
+    .bind(ipHash, windowStart, new Date(now).toISOString()).run();
+  const row = await env.DB.prepare("SELECT request_count AS requestCount FROM auth_rate_limits WHERE ip_hash = ?")
+    .bind(ipHash).first<{ requestCount: number }>();
+  return Boolean(row && row.requestCount <= 10);
+}
 async function audit(env: Env, request: Request, event: string, identity?: GitHubIdentity, detailCode?: string): Promise<void> {
   const ip = request.headers.get("cf-connecting-ip");
   const ipHash = ip ? await sha256(ip) : null;
@@ -172,6 +184,11 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
   if (!configReady(env)) return htmlError("GitHub sign-in has not been configured by the workspace owner.", 503);
 
   if (url.pathname === "/auth/login" && request.method === "GET") {
+    try {
+      if (!(await enforceAuthRateLimit(env, request))) return htmlError("Too many sign-in attempts. Wait before trying again.", 429);
+    } catch {
+      return htmlError("Sign-in protection is temporarily unavailable.", 503);
+    }
     const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(verifier))));
@@ -190,6 +207,11 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
   }
 
   if (url.pathname === "/auth/callback" && request.method === "GET") {
+    try {
+      if (!(await enforceAuthRateLimit(env, request))) return htmlError("Too many sign-in attempts. Wait before trying again.", 429);
+    } catch {
+      return htmlError("Sign-in protection is temporarily unavailable.", 503);
+    }
     const clear = `${OAUTH_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
     const code = url.searchParams.get("code") || "";
     const returnedState = url.searchParams.get("state") || "";
