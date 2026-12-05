@@ -94,6 +94,8 @@ async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean
     .bind(ipHash, windowStart, new Date(now).toISOString()).run();
   const row = await env.DB.prepare("SELECT request_count AS requestCount FROM auth_rate_limits WHERE ip_hash = ?")
     .bind(ipHash).first<{ requestCount: number }>();
+  await env.DB.prepare("DELETE FROM auth_rate_limits WHERE updated_at < ?")
+    .bind(new Date(now - 24 * 60 * 60 * 1000).toISOString()).run();
   return Boolean(row && row.requestCount <= 10);
 }
 async function audit(env: Env, request: Request, event: string, identity?: GitHubIdentity, detailCode?: string): Promise<void> {
