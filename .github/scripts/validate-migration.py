@@ -72,7 +72,25 @@ if not {"ip_hash", "window_start", "request_count", "updated_at"}.issubset(auth_
     raise SystemExit("auth_rate_limits schema is incomplete")
 
 
-session_retention_trigger = connection.execute(
+session_
+connection.execute(
+    "INSERT INTO auth_sessions (session_hash, github_user_id, github_login, email, expires_at) "
+    "VALUES ('expired-session-hash', '1', 'old-user', 'old@example.test', datetime('now', '-2 days'))"
+)
+connection.execute(
+    "INSERT INTO auth_sessions (session_hash, github_user_id, github_login, email, expires_at) "
+    "VALUES ('fresh-session-hash', '2', 'new-user', 'new@example.test', datetime('now', '+1 day'))"
+)
+if connection.execute(
+    "SELECT 1 FROM auth_sessions WHERE session_hash = 'expired-session-hash'"
+).fetchone():
+    raise SystemExit("expired authentication session was not pruned")
+if not connection.execute(
+    "SELECT 1 FROM auth_sessions WHERE session_hash = 'fresh-session-hash'"
+).fetchone():
+    raise SystemExit("session retention trigger removed a live session")
+
+retention_trigger = connection.execute(
     "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_auth_session_retention'"
 ).fetchone()
 if not session_retention_trigger:
