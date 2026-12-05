@@ -96,7 +96,7 @@ async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean
 }
 async function audit(env: Env, request: Request, event: string, identity?: GitHubIdentity, detailCode?: string): Promise<void> {
   const ip = request.headers.get("cf-connecting-ip");
-  const ipHash = ip ? await sha256(`${env.OAUTH_STATE_SIGNING_KEY}:${ip}`) : null;
+  const ipHash = ip ? await keyedHash(ip, env.OAUTH_STATE_SIGNING_KEY || "") : null;
   await env.DB.prepare(`INSERT INTO auth_audit_log
     (id, event, github_user_id, github_login, client_ip_hash, user_agent, detail_code)
     VALUES (?, ?, ?, ?, ?, ?, ?)`)
