@@ -235,10 +235,6 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (request.headers.get("origin") !== expectedOrigin) {
       return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
     }
-    if (!env.OWNER_EMAIL || (Boolean(env.GITHUB_CLIENT_ID) && !env.OWNER_GITHUB_ID)) {
-      return error("BOOTSTRAP_NOT_CONFIGURED", "The owner identity has not been fully configured.", 503, requestId);
-    }
-
     let identity: Awaited<ReturnType<typeof verifyAccessIdentity>>;
     try {
       identity = await verifyAccessIdentity(request, env);
@@ -250,9 +246,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       return error("AUTH_ERROR", "The sign-in identity could not be verified.", 503, requestId);
     }
 
-    if (identity.email !== env.OWNER_EMAIL.trim().toLowerCase() ||
-        (identity.provider === "github" && identity.githubUserId !== env.OWNER_GITHUB_ID)) {
-      return error("OWNER_ONLY", "Only the configured workspace owner may initialize this organization.", 403, requestId);
+    if (identity.provider !== "github" || !identity.githubUserId || !identity.githubLogin) {
+      return error("OWNER_ONLY", "Only a currently verified GitHub organization owner may initialize this organization.", 403, requestId);
     }
 
     const completed = await env.DB.prepare(
