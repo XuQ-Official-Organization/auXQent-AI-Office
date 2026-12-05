@@ -316,6 +316,36 @@ describe("GitHub OAuth login initiation", () => {
     }
   });
 
+  it("denies an active ordinary organization member at OAuth callback", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = loginEnv() as unknown as ReturnType<typeof database> & Env;
+    const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://github.com/login/oauth/access_token") return new Response(JSON.stringify({ access_token: "temporary-token" }));
+      if (url === "https://api.github.com/user") return new Response(JSON.stringify({ id: 12345, login: "ordinary-member" }));
+      if (url === "https://api.github.com/user/emails") return new Response(JSON.stringify([{ email: "member@example.test", primary: true, verified: true }]));
+      if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) return new Response(JSON.stringify({ state: "active", role: "member" }));
+      throw new Error("Unexpected GitHub request");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=one-time-code&state=${state}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie },
+        }),
+        env,
+      );
+      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("denies a GitHub account without a verified primary email", async () => {
     const secret = "test-state-signing-key-with-at-least-32-bytes";
     const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
