@@ -77,10 +77,15 @@ async function sha256(value: string): Promise<string> {
   return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
 }
 
+async function keyedHash(value: string, secret: string): Promise<string> {
+  const digest = await crypto.subtle.sign("HMAC", await hmacKey(secret), encoder.encode(value));
+  return base64url(new Uint8Array(digest));
+}
+
 async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean> {
   const ip = request.headers.get("cf-connecting-ip");
   if (!ip) return false;
-  const ipHash = await sha256(`${env.OAUTH_STATE_SIGNING_KEY}:${ip}`);
+  const ipHash = await keyedHash(ip, env.OAUTH_STATE_SIGNING_KEY!);
   const now = Date.now();
   const windowStart = new Date(Math.floor(now / 600_000) * 600_000).toISOString();
   await env.DB.prepare("INSERT INTO auth_rate_limits (ip_hash, window_start, request_count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET request_count = CASE WHEN auth_rate_limits.window_start = excluded.window_start THEN auth_rate_limits.request_count + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at")
@@ -244,7 +249,7 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
       const now = Date.now();
       const expiresAt = new Date(now + SESSION_ABSOLUTE_MS).toISOString();
       const clientIp = request.headers.get("cf-connecting-ip");
-      const clientIpHash = clientIp ? await sha256(`${env.OAUTH_STATE_SIGNING_KEY}:${clientIp}`) : null;
+      const clientIpHash = clientIp ? await keyedHash(clientIp, env.OAUTH_STATE_SIGNING_KEY!) : null;
       await env.DB.batch([
         env.DB.prepare(`INSERT INTO auth_sessions
           (session_hash, github_user_id, github_login, email, display_name, last_seen_at, expires_at)
