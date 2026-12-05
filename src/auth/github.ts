@@ -131,6 +131,8 @@ function htmlError(message: string, status = 400): Response {
 async function githubJson<T>(url: string, token: string): Promise<T> {
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "auxqent-ai-office" },
+    redirect: "error",
+    cache: "no-store",
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error("GITHUB_API_REJECTED");
@@ -148,6 +150,8 @@ async function exchangeCode(env: Env, code: string, verifier: string): Promise<s
       redirect_uri: `${env.APP_ORIGIN}/auth/callback`,
       code_verifier: verifier,
     }),
+    redirect: "error",
+    cache: "no-store",
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error("TOKEN_EXCHANGE_REJECTED");
@@ -212,7 +216,7 @@ export async function readGitHubSession(request: Request, env: Env): Promise<Git
   const expiresAt = Date.parse(row?.expiresAt || "");
   const lastSeenAt = Date.parse(row?.lastSeenAt || "");
   if (!row || row.revokedAt || !Number.isFinite(expiresAt) || !Number.isFinite(lastSeenAt) ||
-      expiresAt <= now || now - lastSeenAt > SESSION_IDLE_MS) return null;
+      lastSeenAt > now + 30_000 || expiresAt <= now || now - lastSeenAt > SESSION_IDLE_MS) return null;
   if (now - Date.parse(row.lastSeenAt) > 5 * 60 * 1000) {
     await env.DB.prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE session_hash = ? AND revoked_at IS NULL")
       .bind(new Date(now).toISOString(), sessionHash).run();
