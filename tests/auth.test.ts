@@ -24,7 +24,7 @@ function githubEnv(DB: unknown = {}) {
     APP_ORIGIN: "https://office.example.test",
     GITHUB_APP_ID: "12345",
     GITHUB_APP_INSTALLATION_ID: "67890",
-    GITHUB_APP_PRIVATE_KEY: "test-private-key",
+    GITHUB_APP_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----",
   } as unknown as Env;
 }
 
