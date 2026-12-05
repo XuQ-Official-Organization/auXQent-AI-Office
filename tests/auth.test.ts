@@ -110,15 +110,19 @@ describe("owner role synchronization and tenant membership", () => {
 
   function membershipEnv(rows: unknown[], existingMember: { id: string; status: string } | null = { id: "member-1", status: "active" }) {
     const calls: Array<{ sql: string; values: unknown[] }> = [];
+    let createdMember: { id: string; status: string } | null = null;
     const DB = {
       prepare(sql: string) {
         const entry = { sql, values: [] as unknown[] };
         calls.push(entry);
         const statement = {
           bind(...values: unknown[]) { entry.values = values; return statement; },
-          first: async () => sql.includes("SELECT id, status FROM members") ? existingMember : null,
+          first: async () => sql.includes("SELECT id, status FROM members") ? (existingMember || createdMember) : null,
           all: async () => ({ results: rows }),
-          run: async () => ({ meta: { changes: 1 } }),
+          run: async () => {
+            if (sql.includes("INSERT INTO members")) createdMember = { id: String(entry.values[0]), status: "active" };
+            return { meta: { changes: 1 } };
+          },
         };
         return statement;
       },
@@ -135,11 +139,11 @@ describe("owner role synchronization and tenant membership", () => {
     expect(query?.sql).toContain("om.status = 'active'");
   });
 
-  it("automatically provisions a newly promoted GitHub owner in active workspaces", async () => {
+  it("automatically provisions a newly promoted GitHub owner in the XûQ Nexus workspace only", async () => {
     const { env, calls } = membershipEnv([ownerMembership], null);
     await expect(requireMember(new Request("https://office.example.test/api/me"), env)).resolves.toEqual(ownerMembership);
     expect(calls.some((call) => call.sql.includes("INSERT INTO members"))).toBe(true);
-    expect(calls.some((call) => call.sql.includes("INSERT INTO organization_members"))).toBe(true);
+    expect(calls.some((call) => call.sql.includes("INSERT INTO organization_members") && call.sql.includes("slug = 'xuq-nexus'"))).toBe(true);
   });
 
   it("keeps a locally suspended account suspended", async () => {
