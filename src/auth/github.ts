@@ -243,6 +243,8 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
       const sessionHash = await sha256(rawSession);
       const now = Date.now();
       const expiresAt = new Date(now + SESSION_ABSOLUTE_MS).toISOString();
+      const clientIp = request.headers.get("cf-connecting-ip");
+      const clientIpHash = clientIp ? await sha256(`${env.OAUTH_STATE_SIGNING_KEY}:${clientIp}`) : null;
       await env.DB.batch([
         env.DB.prepare(`INSERT INTO auth_sessions
           (session_hash, github_user_id, github_login, email, display_name, last_seen_at, expires_at)
@@ -250,9 +252,10 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
           .bind(sessionHash, identity.githubUserId, identity.githubLogin, identity.email, identity.displayName,
             new Date(now).toISOString(), expiresAt),
         env.DB.prepare(`INSERT INTO auth_audit_log
-          (id, event, github_user_id, github_login, detail_code)
-          VALUES (?, 'login_succeeded', ?, ?, 'OAUTH_CALLBACK')`)
-          .bind(crypto.randomUUID(), identity.githubUserId, identity.githubLogin),
+          (id, event, github_user_id, github_login, client_ip_hash, user_agent, detail_code)
+          VALUES (?, 'login_succeeded', ?, ?, ?, ?, 'OAUTH_CALLBACK')`)
+          .bind(crypto.randomUUID(), identity.githubUserId, identity.githubLogin, clientIpHash,
+            (request.headers.get("user-agent") || "").slice(0, 300) || null),
       ]);
       return redirect("/", [
         clear,
