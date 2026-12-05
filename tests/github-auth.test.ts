@@ -241,6 +241,65 @@ describe("GitHub OAuth login initiation", () => {
     }
   });
 
+  it("denies a GitHub account without active organization membership", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = loginEnv() as unknown as ReturnType<typeof database> & Env;
+    const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://github.com/login/oauth/access_token") return new Response(JSON.stringify({ access_token: "temporary-token" }));
+      if (url === "https://api.github.com/user") return new Response(JSON.stringify({ id: 12345, login: "non-member" }));
+      if (url === "https://api.github.com/user/emails") return new Response(JSON.stringify([{ email: "member@example.test", primary: true, verified: true }]));
+      if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) return new Response(JSON.stringify({ state: "pending" }));
+      throw new Error("Unexpected GitHub request");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=one-time-code&state=${state}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie },
+        }),
+        env,
+      );
+      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("denies a GitHub account without a verified primary email", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = loginEnv() as unknown as ReturnType<typeof database> & Env;
+    const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://github.com/login/oauth/access_token") return new Response(JSON.stringify({ access_token: "temporary-token" }));
+      if (url === "https://api.github.com/user") return new Response(JSON.stringify({ id: 12345, login: "no-verified-email" }));
+      if (url === "https://api.github.com/user/emails") return new Response(JSON.stringify([{ email: "member@example.test", primary: true, verified: false }]));
+      throw new Error("Unexpected GitHub request");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=one-time-code&state=${state}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie },
+        }),
+        env,
+      );
+      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("fails closed when the request has no trusted client IP", async () => {
     const response = await handleGitHubAuthRoute(
       new Request("https://office.example.test/auth/login"),
@@ -401,6 +460,29 @@ describe("GitHub workspace admission", () => {
     githubUserId: "98765",
     githubLogin: "invited-member",
   };
+
+  it("limits D1 admission to active memberships and unexpired pending invitations", async () => {
+    let capturedSql = "";
+    let capturedValues: unknown[] = [];
+    const DB = {
+      prepare(sql: string) {
+        capturedSql = sql;
+        const statement = {
+          bind(...values: unknown[]) { capturedValues = values; return statement; },
+          first: async () => ({ allowed: 1 }),
+        };
+        return statement;
+      },
+    };
+    const env = { DB } as unknown as Env;
+    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(true);
+    expect(capturedSql).toContain("m.status = 'active'");
+    expect(capturedSql).toContain("om.status = 'active'");
+    expect(capturedSql).toContain("o.status = 'active'");
+    expect(capturedSql).toContain("i.status = 'pending'");
+    expect(capturedSql).toContain("i.expires_at > strftime");
+    expect(capturedValues).toEqual(["invited@example.test", "invited@example.test"]);
+  });
 
   it("admits an active D1 member", async () => {
     const env = database({ allowed: 1 });
