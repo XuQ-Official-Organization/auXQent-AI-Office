@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "d1_databases": [
+    {
+      "binding": "PREVIEW_DB",
+      "database_name": "auxqent-ai-office-preview-db",
+      "database_id": "92bfeabc-99b8-4b3b-a444-81324ddcec0b",
+      "migrations_dir": "db/migrations"
+    }
+  ]
+}
