@@ -570,14 +570,17 @@ async function openView(viewName) {
   }
 }
 
-async function hasGitHubSession() {
+async function getGitHubSessionStatus() {
   try {
     const response = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
-    if (!response.ok) return false;
+    if (!response.ok) return { authenticated: false, canBootstrap: false };
     const session = await response.json();
-    return session.authenticated === true;
+    return {
+      authenticated: session.authenticated === true,
+      canBootstrap: session.canBootstrap === true,
+    };
   } catch {
-    return false;
+    return { authenticated: false, canBootstrap: false };
   }
 }
 
@@ -589,7 +592,7 @@ async function refresh() {
     const me = await api("/api/me");
     currentMember = me.member;
     $("sign-in-button").hidden = true;
-    $("sign-out-button").hidden = !(await hasGitHubSession());
+    $("sign-out-button").hidden = !(await getGitHubSessionStatus()).authenticated;
     await refreshUnreadNotificationCount();
     $("new-task-button").disabled = false;
     setNotice("Workspace connected", "Your authenticated identity and active organization membership were verified.", "success");
@@ -598,14 +601,12 @@ async function refresh() {
     $("system-status").textContent = "Setup required";
     $("system-status").previousElementSibling.style.background = "var(--orange)";
     currentMember = null;
-    const githubSessionActive = await hasGitHubSession();
-    $("sign-in-button").hidden = githubSessionActive;
-    $("sign-out-button").hidden = !githubSessionActive;
+    const sessionStatus = await getGitHubSessionStatus();
+    $("sign-in-button").hidden = sessionStatus.authenticated;
+    $("sign-out-button").hidden = !sessionStatus.authenticated;
+    $("bootstrap-button").hidden = !(error.code === "MEMBERSHIP_REQUIRED" && sessionStatus.canBootstrap);
     $("new-task-button").disabled = true;
-    if (error.code === "MEMBERSHIP_REQUIRED") {
-      $("bootstrap-button").hidden = false;
-      $("accept-invitation-button").hidden = false;
-    }
+    $("accept-invitation-button").hidden = error.code !== "MEMBERSHIP_REQUIRED";
     setNotice("Sign-in or workspace setup required", error.message, "error");
   }
 }
