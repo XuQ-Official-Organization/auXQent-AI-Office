@@ -179,8 +179,60 @@ describe("provider-independent session and logout routes", () => {
       env,
     );
     expect(response?.status).toBe(200);
-    await expect(response?.json()).resolves.toEqual({ authenticated: false });
+    await expect(response?.json()).resolves.toEqual({ authenticated: false, canBootstrap: false });
     expect(env.prepare).not.toHaveBeenCalled();
+  });
+
+
+  it("allows bootstrap only for the pinned owner identity", async () => {
+    const raw = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = database({
+      githubUserId: "98765",
+      githubLogin: "workspace-owner",
+      email: "owner@example.test",
+      displayName: "Workspace Owner",
+      lastSeenAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+      revokedAt: null,
+    }) as unknown as Env & { OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
+    env.OWNER_EMAIL = "owner@example.test";
+    env.OWNER_GITHUB_ID = "98765";
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/session", {
+        headers: { cookie: await sessionCookie(raw) },
+      }),
+      env,
+    );
+    await expect(response?.json()).resolves.toMatchObject({
+      authenticated: true,
+      canBootstrap: true,
+      user: { login: "workspace-owner" },
+    });
+  });
+
+  it("does not grant bootstrap to a different GitHub numeric identity", async () => {
+    const raw = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = database({
+      githubUserId: "98766",
+      githubLogin: "other-user",
+      email: "owner@example.test",
+      displayName: "Other User",
+      lastSeenAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+      revokedAt: null,
+    }) as unknown as Env & { OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
+    env.OWNER_EMAIL = "owner@example.test";
+    env.OWNER_GITHUB_ID = "98765";
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/session", {
+        headers: { cookie: await sessionCookie(raw) },
+      }),
+      env,
+    );
+    await expect(response?.json()).resolves.toMatchObject({
+      authenticated: true,
+      canBootstrap: false,
+    });
   });
 
   it("clears a stale session cookie when OAuth configuration is unavailable", async () => {
