@@ -226,9 +226,12 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
   if (url.pathname === "/auth/session" && request.method === "GET") {
     try {
       const identity = await readGitHubSession(request, env);
+      const canBootstrap = Boolean(identity && env.OWNER_EMAIL && env.OWNER_GITHUB_ID &&
+        identity.email === env.OWNER_EMAIL.trim().toLowerCase() &&
+        identity.githubUserId === env.OWNER_GITHUB_ID);
       return new Response(JSON.stringify(identity
-        ? { authenticated: true, user: { login: identity.githubLogin, displayName: identity.displayName } }
-        : { authenticated: false }), {
+        ? { authenticated: true, canBootstrap, user: { login: identity.githubLogin, displayName: identity.displayName } }
+        : { authenticated: false, canBootstrap: false }), {
         status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
       });
     } catch {
