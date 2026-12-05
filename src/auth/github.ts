@@ -299,11 +299,13 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
     const raw = cookie(request, SESSION_COOKIE);
     if (raw && raw.length <= 128) {
       const sessionHash = await sha256(raw);
+      const clientIp = request.headers.get("cf-connecting-ip");
+      const clientIpHash = clientIp ? await keyedHash(clientIp, env.OAUTH_STATE_SIGNING_KEY!) : null;
       await env.DB.batch([
+        env.DB.prepare("INSERT INTO auth_audit_log (id, event, github_user_id, github_login, client_ip_hash, user_agent, detail_code) SELECT ?, 'logout', github_user_id, github_login, ?, ?, 'USER_LOGOUT' FROM auth_sessions WHERE session_hash = ?")
+          .bind(crypto.randomUUID(), clientIpHash, (request.headers.get("user-agent") || "").slice(0, 300) || null, sessionHash),
         env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE session_hash = ? AND revoked_at IS NULL")
           .bind(new Date().toISOString(), sessionHash),
-        env.DB.prepare("INSERT INTO auth_audit_log (id, event, detail_code) VALUES (?, 'logout', 'USER_LOGOUT')")
-          .bind(crypto.randomUUID()),
       ]);
     }
     const headers = new Headers({ location: "/", "cache-control": "no-store" });
