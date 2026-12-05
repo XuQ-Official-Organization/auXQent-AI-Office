@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { hasWorkspaceAdmission, readGitHubSession, type GitHubIdentity } from "../src/auth/github";
+import { handleGitHubAuthRoute, hasWorkspaceAdmission, readGitHubSession, type GitHubIdentity } from "../src/auth/github";
 
 function base64url(bytes: Uint8Array): string {
   let binary = "";
@@ -25,6 +25,56 @@ function database(row: unknown) {
   return { DB: { prepare }, first, run, prepare } as never;
 }
 
+
+
+describe("GitHub OAuth login initiation", () => {
+  function loginEnv(row: unknown = { requestCount: 1 }) {
+    return {
+      ...database(row),
+      GITHUB_CLIENT_ID: "public-client-id",
+      GITHUB_CLIENT_SECRET: "test-client-secret",
+      GITHUB_ORG: "XuQ-Official-Organization",
+      OAUTH_STATE_SIGNING_KEY: "test-state-signing-key-with-at-least-32-bytes",
+      APP_ORIGIN: "https://office.example.test",
+    } as never;
+  }
+
+  it("redirects to GitHub with PKCE S256 and a protected state cookie", async () => {
+    const env = loginEnv();
+    const request = new Request("https://office.example.test/auth/login", {
+      headers: { "cf-connecting-ip": "203.0.113.10" },
+    });
+    const response = await handleGitHubAuthRoute(request, env);
+    expect(response?.status).toBe(302);
+    const location = new URL(response?.headers.get("location") || "");
+    expect(location.origin + location.pathname).toBe("https://github.com/login/oauth/authorize");
+    expect(location.searchParams.get("scope")).toBe("read:org user:email");
+    expect(location.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(location.searchParams.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(location.searchParams.get("state")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(response?.headers.get("set-cookie")).toContain("HttpOnly");
+    expect(response?.headers.get("set-cookie")).toContain("Secure");
+    expect(response?.headers.get("set-cookie")).toContain("SameSite=Lax");
+  });
+
+  it("fails closed when the request has no trusted client IP", async () => {
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/login"),
+      loginEnv(),
+    );
+    expect(response?.status).toBe(429);
+  });
+
+  it("rejects login initiation after the fixed-window request limit", async () => {
+    const response = await handleGitHubAuthRoute(
+      new Request("https://office.example.test/auth/login", {
+        headers: { "cf-connecting-ip": "203.0.113.10" },
+      }),
+      loginEnv({ requestCount: 11 }),
+    );
+    expect(response?.status).toBe(429);
+  });
+});
 
 describe("GitHub workspace admission", () => {
   const invitedIdentity: GitHubIdentity = {
