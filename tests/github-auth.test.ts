@@ -171,7 +171,32 @@ describe("GitHub OAuth login initiation", () => {
     expect(response?.status).toBe(302);
     expect(response?.headers.get("location")).toContain("auth_error=invalid_state");
     expect(response?.headers.get("set-cookie")).toContain("Max-Age=0");
+  });  it("rejects oversized OAuth callback state and cookie inputs before verification", async () => {
+    const env = loginEnv();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const oversizedState = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=code&state=${"s".repeat(129)}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: "__Host-auxqent_oauth=short" },
+        }),
+        env,
+      );
+      expect(oversizedState?.headers.get("location")).toContain("auth_error=invalid_callback");
+      const oversizedCookie = await handleGitHubAuthRoute(
+        new Request("https://office.example.test/auth/callback?code=code&state=valid", {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: `__Host-auxqent_oauth=${"x".repeat(4097)}` },
+        }),
+        env,
+      );
+      expect(oversizedCookie?.headers.get("location")).toContain("auth_error=invalid_callback");
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
+
+
 
 
   it("rejects an expired OAuth state before contacting GitHub", async () => {
