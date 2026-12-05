@@ -1,47 +1,9 @@
-import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
-import { readGitHubSession } from "./auth/github";
-import { isCurrentGitHubOrganizationOwner } from "./auth/github-app";
-import type { AuthenticatedMember, Env } from "./types";
-
-const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
-
 export interface AccessIdentity {
   email: string;
   displayName: string | null;
   githubUserId?: string;
   githubLogin?: string;
-  provider: "cloudflare_access" | "github";
-}
-
-function getJwks(teamDomain: string) {
-  const issuer = teamDomain.startsWith("https://") ? teamDomain : `https://${teamDomain}`;
-  let jwks = jwksCache.get(issuer);
-  if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(`${issuer}/cdn-cgi/access/certs`));
-    jwksCache.set(issuer, jwks);
-  }
-  return { issuer, jwks };
-}
-
-async function verifyCloudflareAccess(request: Request, env: Env): Promise<AccessIdentity> {
-  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) {
-    throw new AuthError("AUTH_NOT_CONFIGURED", "Authentication is not configured.");
-  }
-  const token = request.headers.get("cf-access-jwt-assertion");
-  if (!token) throw new AuthError("AUTH_REQUIRED", "Sign-in is required.");
-  const { issuer, jwks } = getJwks(env.ACCESS_TEAM_DOMAIN);
-  let payload: JWTPayload;
-  try {
-    ({ payload } = await jwtVerify(token, jwks, {
-      issuer, audience: env.ACCESS_AUD, algorithms: ["RS256"],
-    }));
-  } catch {
-    throw new AuthError("AUTH_INVALID", "The sign-in session could not be verified.");
-  }
-  const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
-  if (!email) throw new AuthError("AUTH_EMAIL_MISSING", "The verified identity has no email claim.");
-  const displayName = typeof payload.name === "string" ? payload.name : null;
-  return { email, displayName, provider: "cloudflare_access" };
+  provider: "github";
 }
 
 export async function verifyAccessIdentity(request: Request, env: Env): Promise<AccessIdentity> {
