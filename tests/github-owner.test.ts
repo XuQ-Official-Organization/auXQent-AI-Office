@@ -57,6 +57,30 @@ describe("live GitHub organization owner verification", () => {
     })).resolves.toBe(false);
   });
 
+  it("rejects an admin membership when the immutable GitHub user ID does not match", async () => {
+    const env = await appEnv();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ token: "installation-token", expires_at: new Date(Date.now() + 60_000).toISOString() }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ state: "active", role: "admin", user: { id: 54321 } }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(isCurrentGitHubOrganizationOwner(env, {
+      githubUserId: "98765",
+      githubLogin: "renamed-or-reassigned-login",
+    })).resolves.toBe(false);
+  });
+
+  it("treats a GitHub 404 as no current organization membership", async () => {
+    const env = await appEnv();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ token: "installation-token", expires_at: new Date(Date.now() + 60_000).toISOString() }), { status: 201 }))
+      .mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(isCurrentGitHubOrganizationOwner(env, {
+      githubUserId: "98765",
+      githubLogin: "removed-member",
+    })).resolves.toBe(false);
+  });
+
   it("fails closed when GitHub cannot verify membership", async () => {
     const env = await appEnv();
     const fetchMock = vi.fn()
