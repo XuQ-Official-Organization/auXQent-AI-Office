@@ -58,6 +58,21 @@ describe("GitHub OAuth login initiation", () => {
     expect(response?.headers.get("set-cookie")).toContain("SameSite=Lax");
   });
 
+
+  it("rejects a callback with an invalid signed state before contacting GitHub", async () => {
+    const env = loginEnv();
+    const request = new Request("https://office.example.test/auth/callback?code=one-time-code&state=returned-state", {
+      headers: {
+        "cf-connecting-ip": "203.0.113.10",
+        cookie: "__Host-auxqent_oauth=malformed",
+      },
+    });
+    const response = await handleGitHubAuthRoute(request, env);
+    expect(response?.status).toBe(302);
+    expect(response?.headers.get("location")).toContain("auth_error=invalid_state");
+    expect(response?.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
+
   it("fails closed when the request has no trusted client IP", async () => {
     const response = await handleGitHubAuthRoute(
       new Request("https://office.example.test/auth/login"),
