@@ -100,10 +100,14 @@ async function keyedHash(value: string, secret: string): Promise<string> {
   return base64url(new Uint8Array(digest));
 }
 
+function urlPath(request: Request): string {
+  return new URL(request.url).pathname;
+}
+
 async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean> {
   const ip = request.headers.get("cf-connecting-ip");
   if (!ip) return false;
-  const ipHash = await keyedHash(`rate-limit:${ip}`, env.OAUTH_STATE_SIGNING_KEY!);
+  const ipHash = await keyedHash(`rate-limit:${urlPath(request)}:${ip}`, env.OAUTH_STATE_SIGNING_KEY!);
   const now = Date.now();
   const windowStart = new Date(Math.floor(now / 600_000) * 600_000).toISOString();
   await env.DB.prepare("INSERT INTO auth_rate_limits (ip_hash, window_start, request_count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET request_count = CASE WHEN auth_rate_limits.window_start = excluded.window_start THEN auth_rate_limits.request_count + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at")
@@ -345,9 +349,23 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
         clear,
         `${SESSION_COOKIE}=${rawSession}; Path=/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`,
       ]);
-    } catch {
-      try { await audit(env, request, "login_failed", undefined, "AUTHENTICATION_FAILED"); } catch { /* no sensitive logging */ }
-      return redirect("/?auth_error=sign_in_failed", [clear]);
+    } catch (error) {
+      const failureCode = error instanceof Error ? error.message : "UNKNOWN_AUTH_FAILURE";
+      const safeCodes = new Set([
+        "TOKEN_EXCHANGE_REJECTED",
+        "GITHUB_API_REJECTED",
+        "GITHUB_IDENTITY_INVALID",
+        "VERIFIED_EMAIL_REQUIRED",
+        "ORG_OWNER_REQUIRED",
+      ]);
+      const detailCode = safeCodes.has(failureCode) ? failureCode : "AUTHENTICATION_FAILED";
+      try { await audit(env, request, "login_failed", undefined, detailCode); } catch { /* do not expose audit failures */ }
+      const publicCode = detailCode === "TOKEN_EXCHANGE_REJECTED" ? "token_exchange_failed"
+        : detailCode === "GITHUB_API_REJECTED" ? "github_api_unavailable"
+        : detailCode === "VERIFIED_EMAIL_REQUIRED" ? "verified_email_required"
+        : detailCode === "ORG_OWNER_REQUIRED" ? "owner_access_required"
+        : "sign_in_failed";
+      return redirect(`/?auth_error=${publicCode}`, [clear]);
     }
   }
 
