@@ -60,5 +60,16 @@ mcp_defaults = {
 if mcp_defaults.get("enabled") not in ("0", "0"):
     raise SystemExit("MCP tool grants must default to disabled")
 
+auth_session_columns = {row[1] for row in connection.execute("PRAGMA table_info(auth_sessions)")}
+for column in ("session_hash", "github_user_id", "github_login", "email", "expires_at", "revoked_at"):
+    if column not in auth_session_columns:
+        raise SystemExit(f"auth_sessions.{column} is missing")
+auth_audit_events = {row[1]: row[4] for row in connection.execute("PRAGMA table_info(auth_audit_log)")}
+if auth_audit_events.get("event") is None:
+    raise SystemExit("auth_audit_log.event is missing")
+auth_rate_columns = {row[1] for row in connection.execute("PRAGMA table_info(auth_rate_limits)")}
+if not {"ip_hash", "window_start", "request_count", "updated_at"}.issubset(auth_rate_columns):
+    raise SystemExit("auth_rate_limits schema is incomplete")
+
 print(f"Validated {len(migration_paths)} migrations: {len(required_tables)} required tables and critical columns present.")
 connection.close()
