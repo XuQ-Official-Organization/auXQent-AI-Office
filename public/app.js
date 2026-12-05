@@ -603,7 +603,7 @@ document.querySelectorAll(".nav-item").forEach((button) => {
 });
 $("refresh-button").addEventListener("click", refresh);
 $("sign-out-button").addEventListener("click", async () => {
-  try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { origin: location.origin } }); }
+  try { await fetch("/auth/logout", { method: "POST", credentials: "same-origin", headers: { accept: "text/plain" } }); }
   finally { location.assign("/"); }
 });
 $("organization-settings-button").addEventListener("click", async () => {
