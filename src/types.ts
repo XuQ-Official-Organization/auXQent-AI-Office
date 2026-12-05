@@ -3,8 +3,6 @@ export interface Env {
   ASSETS: Fetcher;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
-  OWNER_EMAIL?: string;
-  OWNER_GITHUB_ID?: string;
   GITHUB_CLIENT_ID?: string;
   GITHUB_CLIENT_SECRET?: string;
   GITHUB_ORG?: string;
