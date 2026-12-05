@@ -12,7 +12,7 @@ The GitHub organization `XuQ-Official-Organization` is the sole source of truth 
 - Only users with an active GitHub organization membership whose role is `admin` receive AI Office owner access.
 - GitHub's organization membership API defines `admin` as an organization owner and `member` as a non-owner.
 - Every protected API request revalidates the current organization owner role through the GitHub App.
-- Promotion to organization owner is synchronized to active AI Office organization memberships.
+- Promotion to organization owner is synchronized only to the internal `xuq-nexus` workspace initialized by `/api/bootstrap`; it does not grant membership in unrelated tenant organizations.
 - Demotion, removal, suspension, API errors, missing permissions, or unavailable verification deny access. A demoted user's local owner role is downgraded to `viewer` when GitHub explicitly reports a non-owner or non-member result.
 - A locally suspended AI Office member remains suspended even if they are a current GitHub organization owner.
 - No fixed owner email, GitHub login, numeric user ID, or static owner allowlist is used.
@@ -64,7 +64,7 @@ The installation token is used only in memory and is never persisted or logged. 
 1. OAuth login creates cryptographically random `state` and PKCE verifier/challenge (S256), signs the short-lived state payload with a Worker-only HMAC key, and sets a Secure HttpOnly SameSite=Lax `__Host-` cookie.
 2. Callback validates state, exchanges the one-time code server-to-server, verifies the GitHub identity and current active `admin` organization membership, and creates a session.
 3. Every protected API request validates the opaque session hash, absolute expiry, idle timeout, revocation, and current GitHub organization owner role.
-4. The current GitHub owner is synchronized into every active AI Office organization as role `owner`. Suspended local accounts and suspended local memberships are not reactivated.
+4. The current GitHub owner is synchronized into the internal `xuq-nexus` workspace as role `owner`. No membership is created in unrelated tenant organizations. Suspended local accounts and suspended local memberships are not reactivated.
 5. A non-owner result denies the request and downgrades any existing local owner role to `viewer`. A GitHub API or App verification failure denies the request without granting access.
 6. `/api/bootstrap` is available only to a currently verified GitHub organization owner. No fixed identity is required.
 
