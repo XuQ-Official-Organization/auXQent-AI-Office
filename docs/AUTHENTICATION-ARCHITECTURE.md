@@ -52,7 +52,7 @@ GitHub recommends validating organization access at each new authentication and 
 - Preserve the existing global same-origin Origin check for state-changing routes.
 - OAuth `state` + PKCE protect the authorization callback. Require exact callback URL matching.
 - Logout is POST-only and uses the existing Origin guard.
-- Rate-limit login initiation and callback attempts using a Worker Rate Limiting binding only after the binding's actual configuration and free-plan eligibility are verified. Do not claim the D1 member write limiter protects unauthenticated login routes.
+- Rate-limit login initiation and callback attempts using a dedicated D1 fixed-window limiter keyed by a keyed hash of the Cloudflare client IP. Fail closed if the client IP or limiter storage is unavailable. Keep this separate from the authenticated member write limiter.
 - Turnstile is optional defense-in-depth, not a prerequisite for correctness. Do not make the login flow depend on it until configured and tested.
 - Audit login success/failure and session revocation without logging OAuth codes, access tokens, raw session IDs, secrets, or full email addresses. Bound and minimize IP/user-agent retention.
 - Use generic denial responses for non-members to avoid disclosing organization membership.
@@ -63,7 +63,8 @@ Add `0009_auth_sessions.sql` after the existing migration 0008. Follow the repos
 
 The migration should create:
 - `auth_sessions`: hashed session ID primary key, GitHub numeric user ID, login, verified email, display name, creation/last-seen/absolute-expiry timestamps, and revocation timestamp.
-- `auth_audit_log`: event type, optional GitHub numeric user ID, bounded/truncated client metadata, and timestamp.
+- `auth_audit_log`: event type, optional GitHub numeric user ID, keyed-hashed client IP, bounded/truncated user-agent metadata, and timestamp.
+- `auth_rate_limits`: keyed-hashed client IP, fixed-window start, request count, and update time for unauthenticated OAuth abuse control.
 
 Add indexes for expiry and audit chronology. Do not add OAuth access-token storage or an OAuth state table unless implementation proves it necessary and the security review approves it.
 
