@@ -1767,11 +1767,7 @@ $("accept-invitation-form").addEventListener("submit", async (event) => {
     $("accept-invitation-dialog").close();
     $("accept-invitation-button").hidden = true;
     setNotice("Invitation accepted", "Your organization membership is active. Loading the workspace…", "success");
-    await refresh().finally(() => {
-  if (authError && authErrorMessages[authError]) {
-    setNotice("GitHub sign-in issue", authErrorMessages[authError], "error");
-  }
-});
+    await refresh();
   } catch (error) {
     $("accept-invitation-error").textContent = error.message;
   } finally {
@@ -2025,4 +2021,8 @@ $("central-refresh-plans").addEventListener("click", async () => {
   finally { button.disabled = false; }
 });
 
-refresh();
+refresh().finally(() => {
+  if (authError && authErrorMessages[authError]) {
+    setNotice("GitHub sign-in issue", authErrorMessages[authError], "error");
+  }
+});
