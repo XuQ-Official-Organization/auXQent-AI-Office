@@ -54,7 +54,7 @@ GitHub recommends validating organization access at each new authentication and 
 - Logout is POST-only and uses the existing Origin guard.
 - Rate-limit login initiation and callback attempts using a dedicated D1 fixed-window limiter keyed by a keyed hash of the Cloudflare client IP. Fail closed if the client IP or limiter storage is unavailable. Keep this separate from the authenticated member write limiter.
 - Turnstile is optional defense-in-depth, not a prerequisite for correctness. Do not make the login flow depend on it until configured and tested.
-- Audit login success/failure and logout without logging OAuth codes, access tokens, raw session IDs, secrets, or full email addresses. A D1 trigger clears keyed IP and user-agent metadata after 30 days and removes audit events after 180 days.
+- Audit login success/failure and logout without logging OAuth codes, access tokens, raw session IDs, secrets, or full email addresses. On each new audit write, a D1 trigger clears keyed IP and user-agent metadata from records older than 30 days and removes audit events older than 180 days.
 - Use generic denial responses for non-members to avoid disclosing organization membership.
 
 ## Database migration
