@@ -72,6 +72,12 @@ if not {"ip_hash", "window_start", "request_count", "updated_at"}.issubset(auth_
     raise SystemExit("auth_rate_limits schema is incomplete")
 
 
+session_retention_trigger = connection.execute(
+    "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_auth_session_retention'"
+).fetchone()
+if not session_retention_trigger:
+    raise SystemExit("authentication session retention trigger is missing")
+
 retention_trigger = connection.execute(
     "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_auth_audit_retention'"
 ).fetchone()
