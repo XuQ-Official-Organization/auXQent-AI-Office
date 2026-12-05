@@ -164,6 +164,29 @@ async function resolveGitHubIdentity(env: Env, token: string): Promise<GitHubIde
   };
 }
 
+export async function hasWorkspaceAdmission(env: Env, identity: GitHubIdentity): Promise<boolean> {
+  const configuredOwner = Boolean(env.OWNER_EMAIL && env.OWNER_GITHUB_ID &&
+    identity.email === env.OWNER_EMAIL.trim().toLowerCase() &&
+    identity.githubUserId === env.OWNER_GITHUB_ID);
+  if (configuredOwner) return true;
+  const row = await env.DB.prepare(`SELECT 1 AS allowed
+    WHERE EXISTS (
+      SELECT 1 FROM members m
+      JOIN organization_members om ON om.member_id = m.id
+      JOIN organizations o ON o.id = om.organization_id
+      WHERE lower(m.email) = ? AND m.status = 'active'
+        AND om.status = 'active' AND o.status = 'active'
+    )
+    OR EXISTS (
+      SELECT 1 FROM organization_invitations i
+      JOIN organizations o ON o.id = i.organization_id
+      WHERE lower(i.email) = ? AND i.status = 'pending'
+        AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
+        AND o.status = 'active'
+    )`).bind(identity.email, identity.email).first<{ allowed: number }>();
+  return Boolean(row?.allowed);
+}
+
 export async function readGitHubSession(request: Request, env: Env): Promise<GitHubIdentity | null> {
   const raw = cookie(request, SESSION_COOKIE);
   if (!raw || raw.length > 128) return null;
@@ -237,25 +260,7 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
     try {
       const token = await exchangeCode(env, code, verifier);
       const identity = await resolveGitHubIdentity(env, token);
-      const workspaceAccess = await env.DB.prepare(`SELECT 1 AS allowed
-        WHERE EXISTS (
-          SELECT 1 FROM members m
-          JOIN organization_members om ON om.member_id = m.id
-          JOIN organizations o ON o.id = om.organization_id
-          WHERE lower(m.email) = ? AND m.status = 'active'
-            AND om.status = 'active' AND o.status = 'active'
-        )
-        OR EXISTS (
-          SELECT 1 FROM organization_invitations i
-          JOIN organizations o ON o.id = i.organization_id
-          WHERE lower(i.email) = ? AND i.status = 'pending'
-            AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
-            AND o.status = 'active'
-        )`).bind(identity.email, identity.email).first<{ allowed: number }>();
-      const configuredOwner = Boolean(env.OWNER_EMAIL && env.OWNER_GITHUB_ID &&
-        identity.email === env.OWNER_EMAIL.trim().toLowerCase() &&
-        identity.githubUserId === env.OWNER_GITHUB_ID);
-      if (!workspaceAccess && !configuredOwner) {
+      if (!(await hasWorkspaceAdmission(env, identity))) {
         await audit(env, request, "login_denied", identity, "APPLICATION_MEMBERSHIP_REQUIRED");
         return redirect("/?auth_error=access_denied", [clear]);
       }
