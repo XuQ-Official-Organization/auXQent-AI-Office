@@ -102,7 +102,7 @@ describe("GitHub OAuth login initiation", () => {
     const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
     const tokenExchangeBodies: Array<{ code_verifier?: string; redirect_uri?: string }> = [];
-    const requestPolicies: Array<{ redirect?: RequestRedirect; cache?: RequestCache }> = [];
+    const requestPolicies: Array<{ redirect: RequestRedirect | undefined; cache: RequestCache | undefined }> = [];
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       requestPolicies.push({ redirect: init?.redirect, cache: init?.cache });
       const url = String(input);
