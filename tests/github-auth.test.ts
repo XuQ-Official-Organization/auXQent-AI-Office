@@ -8,6 +8,19 @@ function base64url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
+async function signedOAuthCookie(state: string, verifier: string, issuedAt: number, secret: string): Promise<string> {
+  const payload = base64url(new TextEncoder().encode(JSON.stringify({ state, verifier, issuedAt })));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
+  return `__Host-auxqent_oauth=${payload}.${base64url(new Uint8Array(signature))}`;
+}
+
 async function sessionCookie(value: string): Promise<string> {
   return `__Host-auxqent_session=${value}`;
 }
@@ -58,6 +71,71 @@ describe("GitHub OAuth login initiation", () => {
     expect(response?.headers.get("set-cookie")).toContain("SameSite=Lax");
   });
 
+
+  it("completes a verified GitHub callback without persisting the provider token", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const prepared: Array<{ sql: string; values: unknown[] }> = [];
+    const DB = {
+      prepare(sql: string) {
+        const entry = { sql, values: [] as unknown[] };
+        prepared.push(entry);
+        const statement = {
+          bind(...values: unknown[]) { entry.values = values; return statement; },
+          first: async () => sql.includes("request_count")
+            ? { requestCount: 1 }
+            : sql.includes("SELECT 1 AS allowed") ? { allowed: 1 } : null,
+          run: async () => ({ success: true }),
+        };
+        return statement;
+      },
+      batch: vi.fn(async () => ({ success: true })),
+    };
+    const env = {
+      DB,
+      GITHUB_CLIENT_ID: "public-client-id",
+      GITHUB_CLIENT_SECRET: "test-client-secret",
+      GITHUB_ORG: "XuQ-Official-Organization",
+      OAUTH_STATE_SIGNING_KEY: secret,
+      APP_ORIGIN: "https://office.example.test",
+    } as never;
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://github.com/login/oauth/access_token") {
+        return new Response(JSON.stringify({ access_token: "mock-provider-token" }), { status: 200 });
+      }
+      if (url === "https://api.github.com/user") {
+        return new Response(JSON.stringify({ id: 98765, login: "test-user", name: "Test User" }), { status: 200 });
+      }
+      if (url === "https://api.github.com/user/emails") {
+        return new Response(JSON.stringify([{ email: "member@example.test", primary: true, verified: true }]), { status: 200 });
+      }
+      if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) {
+        return new Response(JSON.stringify({ state: "active" }), { status: 200 });
+      }
+      throw new Error("Unexpected GitHub request");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const request = new Request(
+        `https://office.example.test/auth/callback?code=one-time-code&state=${encodeURIComponent(state)}`,
+        { headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie, "user-agent": "test-agent" } },
+      );
+      const response = await handleGitHubAuthRoute(request, env);
+      expect(response?.status).toBe(302);
+      expect(response?.headers.get("location")).toBe("/");
+      expect(response?.headers.get("set-cookie")).toContain("__Host-auxqent_session=");
+      expect(DB.batch).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(prepared.some((entry) => entry.sql.includes("INSERT INTO auth_sessions"))).toBe(true);
+      expect(prepared.every((entry) => !entry.sql.toLowerCase().includes("access_token"))).toBe(true);
+      expect(JSON.stringify(prepared).includes("mock-provider-token")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 
   it("rejects a callback with an invalid signed state before contacting GitHub", async () => {
     const env = loginEnv();
