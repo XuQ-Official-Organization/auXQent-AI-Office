@@ -122,8 +122,8 @@ jobs:
         run: |
           set -euo pipefail
           output="$(npx wrangler preview --name "feat-github-oauth-auth" --json)"
-          printf '%s\\n' "$output"
-          preview_url="$(printf '%s\\n' "$output" | jq -er '.preview.urls[0]')"
+          printf '%s\n' "$output"
+          preview_url="$(printf '%s\n' "$output" | jq -er '.preview.urls[0]')"
           expected="https://feat-github-oauth-auth-auxqent-ai-office.auxqent.workers.dev"
           if [[ "$preview_url" != "$expected" ]]; then
             echo "::error::Unexpected Preview URL. Expected $expected, received $preview_url"
@@ -135,13 +135,13 @@ jobs:
         shell: bash
         run: |
           response="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused "$PREVIEW_URL/api/health")"
-          printf '%s\\n' "$response" | jq -e '.status == "ok" and .database == "reachable"'
+          printf '%s\n' "$response" | jq -e '.status == "ok" and .database == "reachable"'
         env:
           PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
 
       - name: Verify Preview UI response
         shell: bash
         run: |
-          curl --fail --silent --show-error --output /dev/null --write-out "Preview UI HTTP %{http_code}\\n" "$PREVIEW_URL/"
+          curl --fail --silent --show-error --output /dev/null --write-out "Preview UI HTTP %{http_code}\n" "$PREVIEW_URL/"
         env:
           PREVIEW_URL: ${{ steps.preview.outputs.preview_url }}
