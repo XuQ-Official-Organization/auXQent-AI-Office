@@ -151,6 +151,75 @@ describe("GitHub OAuth login initiation", () => {
     expect(response?.headers.get("set-cookie")).toContain("Max-Age=0");
   });
 
+
+  it("rejects an expired OAuth state before contacting GitHub", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = loginEnv();
+    const oauthCookie = await signedOAuthCookie(state, verifier, Date.now() - 11 * 60_000, secret);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=one-time-code&state=${state}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie },
+        }),
+        env,
+      );
+      expect(response?.headers.get("location")).toContain("auth_error=invalid_state");
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("rejects a state mismatch before contacting GitHub", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const expectedState = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const returnedState = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = loginEnv();
+    const oauthCookie = await signedOAuthCookie(expectedState, verifier, Date.now(), secret);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=one-time-code&state=${returnedState}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie },
+        }),
+        env,
+      );
+      expect(response?.headers.get("location")).toContain("auth_error=invalid_state");
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("fails closed when GitHub rejects the one-time authorization code", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = loginEnv();
+    const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ error: "bad_verification_code" }), { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=replayed-code&state=${state}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie },
+        }),
+        env,
+      );
+      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("fails closed when the request has no trusted client IP", async () => {
     const response = await handleGitHubAuthRoute(
       new Request("https://office.example.test/auth/login"),
