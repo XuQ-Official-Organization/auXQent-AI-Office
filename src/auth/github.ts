@@ -46,8 +46,16 @@ function clearCookie(headers: Headers, name: string): void {
 }
 
 function configReady(env: Env): boolean {
-  return Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET &&
-    env.OAUTH_STATE_SIGNING_KEY && env.OAUTH_STATE_SIGNING_KEY.length >= 32 && env.GITHUB_ORG && env.APP_ORIGIN);
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET ||
+      !env.OAUTH_STATE_SIGNING_KEY || env.OAUTH_STATE_SIGNING_KEY.length < 32 ||
+      !env.GITHUB_ORG || !env.APP_ORIGIN) return false;
+  try {
+    const origin = new URL(env.APP_ORIGIN);
+    return origin.protocol === "https:" && origin.origin === env.APP_ORIGIN &&
+      !origin.username && !origin.password;
+  } catch {
+    return false;
+  }
 }
 
 async function hmacKey(secret: string): Promise<CryptoKey> {
