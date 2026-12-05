@@ -487,7 +487,6 @@ async function openView(viewName) {
 };
 const authError = new URLSearchParams(location.search).get("auth_error");
 if (authError && authErrorMessages[authError]) {
-  setNotice("GitHub sign-in issue", authErrorMessages[authError], "error");
   history.replaceState(null, "", location.pathname + location.hash);
 }
 $("sign-in-button").addEventListener("click", () => {
@@ -1768,7 +1767,11 @@ $("accept-invitation-form").addEventListener("submit", async (event) => {
     $("accept-invitation-dialog").close();
     $("accept-invitation-button").hidden = true;
     setNotice("Invitation accepted", "Your organization membership is active. Loading the workspace…", "success");
-    await refresh();
+    await refresh().finally(() => {
+  if (authError && authErrorMessages[authError]) {
+    setNotice("GitHub sign-in issue", authErrorMessages[authError], "error");
+  }
+});
   } catch (error) {
     $("accept-invitation-error").textContent = error.message;
   } finally {
