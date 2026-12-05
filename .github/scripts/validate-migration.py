@@ -20,7 +20,7 @@ required_tables = {
     "system_state", "organization_invitations", "project_members", "project_milestones",
     "agent_instruction_revisions", "task_attempts", "task_artifacts", "research_records",
     "conversation_participants", "notifications", "automation_runs", "ai_quota_daily",
-    "mcp_tool_grants", "metric_snapshots", "incidents", "data_export_jobs", "retention_policies", "api_rate_limits",
+    "mcp_tool_grants", "metric_snapshots", "incidents", "data_export_jobs", "retention_policies", "api_rate_limits", "auth_sessions", "auth_audit_log", "auth_rate_limits",
 }
 actual_tables = {
     row[0]
