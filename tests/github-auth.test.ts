@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import { isCurrentGitHubOrganizationOwner } from "../src/auth/github-app";
+
+vi.mock("../src/auth/github-app", () => ({ isCurrentGitHubOrganizationOwner: vi.fn() }));
 import type { Env } from "../src/types";
 import { handleGitHubAuthRoute, hasWorkspaceAdmission, readGitHubSession, type GitHubIdentity } from "../src/auth/github";
 
@@ -48,6 +51,9 @@ describe("GitHub OAuth login initiation", () => {
       GITHUB_CLIENT_ID: "public-client-id",
       GITHUB_CLIENT_SECRET: "test-client-secret",
       GITHUB_ORG: "XuQ-Official-Organization",
+      GITHUB_APP_ID: "12345",
+      GITHUB_APP_INSTALLATION_ID: "67890",
+      GITHUB_APP_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----",
       OAUTH_STATE_SIGNING_KEY: "test-state-signing-key-with-at-least-32-bytes",
       APP_ORIGIN: "https://office.example.test",
     } as never;
@@ -106,6 +112,9 @@ describe("GitHub OAuth login initiation", () => {
       GITHUB_CLIENT_ID: "public-client-id",
       GITHUB_CLIENT_SECRET: "test-client-secret",
       GITHUB_ORG: "XuQ-Official-Organization",
+      GITHUB_APP_ID: "12345",
+      GITHUB_APP_INSTALLATION_ID: "67890",
+      GITHUB_APP_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----",
       OAUTH_STATE_SIGNING_KEY: secret,
       APP_ORIGIN: "https://office.example.test",
     } as never;
@@ -128,7 +137,7 @@ describe("GitHub OAuth login initiation", () => {
         return new Response(JSON.stringify([{ email: "member@example.test", primary: true, verified: true }]), { status: 200 });
       }
       if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) {
-        return new Response(JSON.stringify({ state: "active" }), { status: 200 });
+        return new Response(JSON.stringify({ state: "active", role: "admin" }), { status: 200 });
       }
       throw new Error("Unexpected GitHub request");
     });
@@ -276,7 +285,7 @@ describe("GitHub OAuth login initiation", () => {
         }),
         env,
       );
-      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(response?.headers.get("location")).toContain("auth_error=token_exchange_failed");
       expect(fetchMock).toHaveBeenCalledOnce();
     } finally {
       vi.unstubAllGlobals();
@@ -305,7 +314,37 @@ describe("GitHub OAuth login initiation", () => {
         }),
         env,
       );
-      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(response?.headers.get("location")).toContain("auth_error=owner_access_required");
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("denies an active ordinary organization member at OAuth callback", async () => {
+    const secret = "test-state-signing-key-with-at-least-32-bytes";
+    const state = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+    const env = loginEnv() as unknown as ReturnType<typeof database> & Env;
+    const oauthCookie = await signedOAuthCookie(state, verifier, Date.now(), secret);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "https://github.com/login/oauth/access_token") return new Response(JSON.stringify({ access_token: "temporary-token" }));
+      if (url === "https://api.github.com/user") return new Response(JSON.stringify({ id: 12345, login: "ordinary-member" }));
+      if (url === "https://api.github.com/user/emails") return new Response(JSON.stringify([{ email: "member@example.test", primary: true, verified: true }]));
+      if (url.endsWith("/user/memberships/orgs/XuQ-Official-Organization")) return new Response(JSON.stringify({ state: "active", role: "member" }));
+      throw new Error("Unexpected GitHub request");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const response = await handleGitHubAuthRoute(
+        new Request(`https://office.example.test/auth/callback?code=one-time-code&state=${state}`, {
+          headers: { "cf-connecting-ip": "203.0.113.10", cookie: oauthCookie },
+        }),
+        env,
+      );
+      expect(response?.headers.get("location")).toContain("auth_error=owner_access_required");
       expect(fetchMock).toHaveBeenCalledTimes(4);
       expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
     } finally {
@@ -334,7 +373,7 @@ describe("GitHub OAuth login initiation", () => {
         }),
         env,
       );
-      expect(response?.headers.get("location")).toContain("auth_error=sign_in_failed");
+      expect(response?.headers.get("location")).toContain("auth_error=verified_email_required");
       expect(fetchMock).toHaveBeenCalledTimes(3);
       expect(env.prepare).not.toHaveBeenCalledWith(expect.stringContaining("INSERT INTO auth_sessions"));
     } finally {
@@ -375,7 +414,8 @@ describe("provider-independent session and logout routes", () => {
   });
 
 
-  it("allows bootstrap only for the pinned owner identity", async () => {
+  it("allows bootstrap for any currently verified GitHub organization owner", async () => {
+    vi.mocked(isCurrentGitHubOrganizationOwner).mockResolvedValue(true);
     const raw = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const env = database({
       githubUserId: "98765",
@@ -385,9 +425,7 @@ describe("provider-independent session and logout routes", () => {
       lastSeenAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
       revokedAt: null,
-    }) as unknown as Env & { OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
-    env.OWNER_EMAIL = "owner@example.test";
-    env.OWNER_GITHUB_ID = "98765";
+    }) as unknown as Env;
     const response = await handleGitHubAuthRoute(
       new Request("https://office.example.test/auth/session", {
         headers: { cookie: await sessionCookie(raw) },
@@ -399,21 +437,21 @@ describe("provider-independent session and logout routes", () => {
       canBootstrap: true,
       user: { login: "workspace-owner" },
     });
+    expect(isCurrentGitHubOrganizationOwner).toHaveBeenCalledOnce();
   });
 
-  it("does not grant bootstrap to a different GitHub numeric identity", async () => {
+  it("does not grant workspace access to a current non-owner GitHub member", async () => {
+    vi.mocked(isCurrentGitHubOrganizationOwner).mockResolvedValue(false);
     const raw = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const env = database({
       githubUserId: "98766",
-      githubLogin: "other-user",
-      email: "owner@example.test",
-      displayName: "Other User",
+      githubLogin: "ordinary-member",
+      email: "member@example.test",
+      displayName: "Ordinary Member",
       lastSeenAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
       revokedAt: null,
-    }) as unknown as Env & { OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
-    env.OWNER_EMAIL = "owner@example.test";
-    env.OWNER_GITHUB_ID = "98765";
+    }) as unknown as Env;
     const response = await handleGitHubAuthRoute(
       new Request("https://office.example.test/auth/session", {
         headers: { cookie: await sessionCookie(raw) },
@@ -421,7 +459,7 @@ describe("provider-independent session and logout routes", () => {
       env,
     );
     await expect(response?.json()).resolves.toMatchObject({
-      authenticated: true,
+      authenticated: false,
       canBootstrap: false,
     });
   });
@@ -496,66 +534,17 @@ describe("provider-independent session and logout routes", () => {
 });
 
 describe("GitHub workspace admission", () => {
-  const invitedIdentity: GitHubIdentity = {
-    email: "invited@example.test",
-    displayName: "Invited Member",
+  const verifiedOwner: GitHubIdentity = {
+    email: "owner@example.test",
+    displayName: "Organization Owner",
     githubUserId: "98765",
-    githubLogin: "invited-member",
+    githubLogin: "organization-owner",
   };
 
-  it("limits D1 admission to active memberships and unexpired pending invitations", async () => {
-    let capturedSql = "";
-    let capturedValues: unknown[] = [];
-    const DB = {
-      prepare(sql: string) {
-        capturedSql = sql;
-        const statement = {
-          bind(...values: unknown[]) { capturedValues = values; return statement; },
-          first: async () => ({ allowed: 1 }),
-        };
-        return statement;
-      },
-    };
-    const env = { DB } as unknown as Env;
-    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(true);
-    expect(capturedSql).toContain("m.status = 'active'");
-    expect(capturedSql).toContain("om.status = 'active'");
-    expect(capturedSql).toContain("o.status = 'active'");
-    expect(capturedSql).toContain("i.status = 'pending'");
-    expect(capturedSql).toContain("i.expires_at > strftime");
-    expect(capturedValues).toEqual(["invited@example.test", "invited@example.test"]);
-  });
-
-  it("admits an active D1 member", async () => {
-    const env = database({ allowed: 1 });
-    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(true);
-  });
-
-  it("admits an email with a pending organization invitation", async () => {
-    const env = database({ allowed: 1 });
-    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(true);
-  });
-
-  it("admits the owner only when both verified email and immutable GitHub ID match", async () => {
-    const env = database(null) as unknown as { DB: { prepare: ReturnType<typeof vi.fn> }; OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
-    env.OWNER_EMAIL = "owner@example.test";
-    env.OWNER_GITHUB_ID = "12345";
-    const owner = { ...invitedIdentity, email: "owner@example.test", githubUserId: "12345" };
-    await expect(hasWorkspaceAdmission(env as never, owner)).resolves.toBe(true);
-    expect(env.DB.prepare).not.toHaveBeenCalled();
-  });
-
-  it("rejects identities without an active member, pending invitation, or exact owner match", async () => {
+  it("admits only after the OAuth identity resolver has verified the live admin role", async () => {
     const env = database(null);
-    await expect(hasWorkspaceAdmission(env, invitedIdentity)).resolves.toBe(false);
-  });
-
-  it("does not admit a matching owner email with a different GitHub ID", async () => {
-    const env = database(null) as unknown as { OWNER_EMAIL: string; OWNER_GITHUB_ID: string };
-    env.OWNER_EMAIL = "owner@example.test";
-    env.OWNER_GITHUB_ID = "12345";
-    const impostor = { ...invitedIdentity, email: "owner@example.test", githubUserId: "99999" };
-    await expect(hasWorkspaceAdmission(env as never, impostor)).resolves.toBe(false);
+    await expect(hasWorkspaceAdmission(env, verifiedOwner)).resolves.toBe(true);
+    expect(env.prepare).not.toHaveBeenCalled();
   });
 });
 

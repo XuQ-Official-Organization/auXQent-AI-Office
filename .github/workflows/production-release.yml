@@ -1,0 +1,146 @@
+name: Production Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_release:
+        description: "Confirm the approved production release of aûXQént AI Office."
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auxqent-ai-office-production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main' && inputs.confirm_production_release == true
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      APP_OAUTH_CLIENT_SECRET: ${{ secrets.APP_OAUTH_CLIENT_SECRET }}
+      OAUTH_STATE_SIGNING_KEY: ${{ secrets.OAUTH_STATE_SIGNING_KEY }}
+      APP_ORIGIN: https://auxqent-ai-office.auxqent.workers.dev
+
+    steps:
+      - name: Checkout production release commit
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-package-lock --ignore-scripts --legacy-peer-deps --no-audit --no-fund
+
+      - name: Validate production target and migration safety
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from "node:fs";
+          const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
+          const expectedAccount = "70b7e76c34c4b61ce0a861be747ddb43";
+          const expectedDatabase = "e7669894-7cdc-444c-9062-f1d22958d580";
+          const expectedOrigin = "https://auxqent-ai-office.auxqent.workers.dev";
+          if (config.name !== "auxqent-ai-office") throw new Error("Unexpected production Worker name.");
+          if (process.env.CLOUDFLARE_ACCOUNT_ID !== expectedAccount) throw new Error("Cloudflare account mismatch.");
+          if (config.vars?.APP_ORIGIN !== expectedOrigin || process.env.APP_ORIGIN !== expectedOrigin) {
+            throw new Error("Production APP_ORIGIN mismatch.");
+          }
+          if (config.d1_databases?.length !== 1 ||
+              config.d1_databases[0].binding !== "DB" ||
+              config.d1_databases[0].database_id !== expectedDatabase ||
+              config.d1_databases[0].database_name !== "xuq-nexus-db") {
+            throw new Error("Production D1 target mismatch.");
+          }
+          if (config.previews?.d1_databases?.[0]?.database_id === expectedDatabase) {
+            throw new Error("Preview and production D1 must remain isolated.");
+          }
+          for (const [key, value] of Object.entries({
+            GITHUB_ORG: "XuQ-Official-Organization",
+            GITHUB_CLIENT_ID: "Iv23lijhMBYr2e1zBtIJ",
+            GITHUB_APP_ID: "6069366",
+            GITHUB_APP_INSTALLATION_ID: "189266252"
+          })) {
+            if (config.vars?.[key] !== value) throw new Error(`Missing or incorrect production variable: ${key}`);
+          }
+          for (const key of [
+            "TASK_EXECUTION_ENABLED",
+            "TASK_MAINTENANCE_ENABLED",
+            "AUTOMATION_SCHEDULER_ENABLED",
+            "AUTOMATION_RUN_RECOVERY_ENABLED",
+            "DATA_RETENTION_ENABLED"
+          ]) {
+            if (config.vars?.[key] !== "false") throw new Error(`Production execution gate must remain disabled: ${key}`);
+          }
+          const files = fs.readdirSync("db/migrations").filter((name) => /^\d{4}_.+\.sql$/.test(name)).sort();
+          if (files.length !== 9 || files.some((name, index) => !name.startsWith(String(index + 1).padStart(4, "0") + "_"))) {
+            throw new Error("Expected the complete ordered migration set 0001–0009.");
+          }
+          for (const file of files) {
+            const sql = fs.readFileSync(`db/migrations/${file}`, "utf8");
+            if (/\b(DROP\s+TABLE|DROP\s+COLUMN|TRUNCATE)\b/i.test(sql)) {
+              throw new Error(`Destructive schema operation found in ${file}.`);
+            }
+          }
+          console.log("Production target, Preview isolation, execution gates, and migration safety checks passed.");
+          NODE
+
+      - name: Verify deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$APP_PRIVATE_KEY"
+          test -n "$APP_OAUTH_CLIENT_SECRET"
+          test "${#OAUTH_STATE_SIGNING_KEY}" -ge 32
+          printf '%s' "$APP_PRIVATE_KEY" | grep -Eq 'BEGIN (RSA )?PRIVATE KEY'
+          echo "Required deployment credentials are present."
+
+      - name: Apply production D1 migrations
+        run: npx wrangler d1 migrations apply xuq-nexus-db --remote --config wrangler.jsonc
+
+      - name: Deploy Worker with production secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          secrets_file="$(mktemp)"
+          trap 'rm -f "$secrets_file"' EXIT
+          node --input-type=module <<'NODE' > "$secrets_file"
+          const secrets = {
+            GITHUB_APP_PRIVATE_KEY: process.env.APP_PRIVATE_KEY,
+            GITHUB_CLIENT_SECRET: process.env.APP_OAUTH_CLIENT_SECRET,
+            OAUTH_STATE_SIGNING_KEY: process.env.OAUTH_STATE_SIGNING_KEY
+          };
+          if (Object.values(secrets).some((value) => typeof value !== "string" || value.length === 0)) {
+            throw new Error("A required Worker secret is missing.");
+          }
+          process.stdout.write(JSON.stringify(secrets));
+          NODE
+          chmod 600 "$secrets_file"
+          npx wrangler deploy --config wrangler.jsonc --secrets-file "$secrets_file"
+
+      - name: Verify production health, UI, and OAuth initiation
+        shell: bash
+        run: |
+          set -euo pipefail
+          health="$(curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused "$APP_ORIGIN/api/health")"
+          printf '%s' "$health" | jq -e '.status == "ok" and .database == "reachable"'
+          ui_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' "$APP_ORIGIN/")"
+          test "$ui_status" = "200"
+          headers="$(curl --silent --show-error --dump-header - --output /dev/null "$APP_ORIGIN/auth/login")"
+          printf '%s\n' "$headers" | grep -Eqi '^HTTP/[0-9.]+ 302'
+          printf '%s\n' "$headers" | grep -Eqi '^location: https://github.com/login/oauth/authorize'
+          echo "Production health, UI, and GitHub OAuth initiation checks passed."

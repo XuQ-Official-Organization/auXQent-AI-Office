@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - feat/provider-ready-disabled
+      - feat/github-oauth-auth
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
@@ -48,7 +49,7 @@ jobs:
     # Owner-controlled gate: no Preview is created until this repository variable is set to "true".
     if: >-
       github.event_name == 'pull_request' &&
-      github.event.pull_request.head.ref == 'feat/github-oauth-auth' &&
+      github.event.pull_request.head.ref == 'feat/dynamic-org-owner-auth' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       vars.ENABLE_PREVIEW_DEPLOY == 'true'
     runs-on: ubuntu-latest
@@ -56,6 +57,9 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      APP_OAUTH_CLIENT_SECRET: ${{ secrets.APP_OAUTH_CLIENT_SECRET }}
+      OAUTH_STATE_SIGNING_KEY: ${{ secrets.OAUTH_STATE_SIGNING_KEY }}
     steps:
       - name: Checkout approved branch
         uses: actions/checkout@v4
@@ -65,8 +69,8 @@ jobs:
       - name: Verify required credentials are configured
         shell: bash
         run: |
-          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" ]]; then
-            echo "::error::Preview deployment is enabled, but CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is missing."
+          if [[ -z "$CLOUDFLARE_API_TOKEN" || -z "$CLOUDFLARE_ACCOUNT_ID" || -z "$APP_PRIVATE_KEY" || -z "$APP_OAUTH_CLIENT_SECRET" || -z "$OAUTH_STATE_SIGNING_KEY" ]]; then
+            echo "::error::Preview deployment requires Cloudflare credentials, APP_PRIVATE_KEY, APP_OAUTH_CLIENT_SECRET, and OAUTH_STATE_SIGNING_KEY repository secrets."
             exit 1
           fi
 
@@ -78,7 +82,12 @@ jobs:
           const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
           const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
           const expectedId = "92bfeabc-99b8-4b3b-a444-81324ddcec0b";
-          const expectedOrigin = "https://feat-github-oauth-auth-auxqent-ai-office.auxqent.workers.dev";
+          const expectedOrigin = "https://feat-dynamic-org-owner-auth-auxqent-ai-office.auxqent.workers.dev";
+          if (config.previews?.vars?.GITHUB_ORG !== "XuQ-Official-Organization" ||
+              config.previews?.vars?.GITHUB_APP_ID !== "6069366" ||
+              config.previews?.vars?.GITHUB_APP_INSTALLATION_ID !== "189266252") {
+            throw new Error("GitHub App Preview configuration is incomplete.");
+          }
           const previewD1 = config.previews?.d1_databases ?? [];
           if (previewD1.length !== 1 ||
               previewD1[0].binding !== "DB" ||
@@ -121,7 +130,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          output="$(npx wrangler preview --name "feat-github-oauth-auth" --json)"
+          output="$(npx wrangler preview --name "feat-dynamic-org-owner-auth" --json)"
           printf '%s\n' "$output"
           # Wrangler may emit human-readable progress lines before its JSON payload.
           json="$(printf '%s\n' "$output" | sed -n '/^{/,$p')"
@@ -130,12 +139,25 @@ jobs:
             exit 1
           fi
           preview_url="$(printf '%s\n' "$json" | jq -er '.preview.urls[0]')"
-          expected="https://feat-github-oauth-auth-auxqent-ai-office.auxqent.workers.dev"
+          expected="https://feat-dynamic-org-owner-auth-auxqent-ai-office.auxqent.workers.dev"
           if [[ "$preview_url" != "$expected" ]]; then
             echo "::error::Unexpected Preview URL. Expected $expected, received $preview_url"
             exit 1
           fi
           echo "preview_url=$preview_url" >> "$GITHUB_OUTPUT"
+
+      - name: Set branch-scoped GitHub App private key
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$APP_PRIVATE_KEY" | npx wrangler preview secret put GITHUB_APP_PRIVATE_KEY --name "feat-dynamic-org-owner-auth" --worker-name "auxqent-ai-office"
+
+      - name: Set branch-scoped OAuth credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$APP_OAUTH_CLIENT_SECRET" | npx wrangler preview secret put GITHUB_CLIENT_SECRET --name "feat-dynamic-org-owner-auth" --worker-name "auxqent-ai-office"
+          printf '%s' "$OAUTH_STATE_SIGNING_KEY" | npx wrangler preview secret put OAUTH_STATE_SIGNING_KEY --name "feat-dynamic-org-owner-auth" --worker-name "auxqent-ai-office"
 
       - name: Verify Preview health endpoint
         shell: bash

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feat/provider-ready-disabled]
   pull_request:
-    branches: [main, feat/provider-ready-disabled]
+    branches: [main, feat/provider-ready-disabled, feat/github-oauth-auth]
   schedule:
     - cron: "23 4 * * 1"
   workflow_dispatch:

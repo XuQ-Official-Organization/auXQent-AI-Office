@@ -235,24 +235,21 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (request.headers.get("origin") !== expectedOrigin) {
       return error("ORIGIN_REJECTED", "Cross-origin state changes are not allowed.", 403, requestId);
     }
-    if (!env.OWNER_EMAIL || (Boolean(env.GITHUB_CLIENT_ID) && !env.OWNER_GITHUB_ID)) {
-      return error("BOOTSTRAP_NOT_CONFIGURED", "The owner identity has not been fully configured.", 503, requestId);
-    }
-
     let identity: Awaited<ReturnType<typeof verifyAccessIdentity>>;
     try {
       identity = await verifyAccessIdentity(request, env);
     } catch (cause) {
       if (cause instanceof AuthError) {
-        const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401 : 503;
+        const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401
+          : ["OWNER_REQUIRED", "MEMBER_SUSPENDED", "OWNER_MEMBERSHIP_REQUIRED", "MEMBERSHIP_REQUIRED"].includes(cause.code) ? 403
+          : 503;
         return error(cause.code, cause.message, status, requestId);
       }
       return error("AUTH_ERROR", "The sign-in identity could not be verified.", 503, requestId);
     }
 
-    if (identity.email !== env.OWNER_EMAIL.trim().toLowerCase() ||
-        (identity.provider === "github" && identity.githubUserId !== env.OWNER_GITHUB_ID)) {
-      return error("OWNER_ONLY", "Only the configured workspace owner may initialize this organization.", 403, requestId);
+    if (identity.provider !== "github" || !identity.githubUserId || !identity.githubLogin) {
+      return error("OWNER_ONLY", "Only a currently verified GitHub organization owner may initialize this organization.", 403, requestId);
     }
 
     const completed = await env.DB.prepare(
@@ -460,7 +457,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (cause instanceof AuthError) {
       const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401
         : cause.code === "MEMBERSHIP_REQUIRED" ? 403
-        : cause.code === "ORGANIZATION_SELECTION_REQUIRED" ? 409 : 503;
+        : cause.code === "ORGANIZATION_SELECTION_REQUIRED" ? 409
+        : ["OWNER_REQUIRED", "MEMBER_SUSPENDED", "OWNER_MEMBERSHIP_REQUIRED", "MEMBERSHIP_REQUIRED"].includes(cause.code) ? 403 : 503;
       return error(cause.code, cause.message, status, requestId);
     }
     return error("AUTH_ERROR", "Authentication could not be completed.", 503, requestId);

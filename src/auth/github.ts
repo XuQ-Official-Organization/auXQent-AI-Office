@@ -1,4 +1,5 @@
 import type { Env } from "../types";
+import { isCurrentGitHubOrganizationOwner } from "./github-app";
 
 const OAUTH_COOKIE = "__Host-auxqent_oauth";
 const SESSION_COOKIE = "__Host-auxqent_session";
@@ -48,7 +49,10 @@ function clearCookie(headers: Headers, name: string): void {
 function configReady(env: Env): boolean {
   if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET ||
       !env.OAUTH_STATE_SIGNING_KEY || env.OAUTH_STATE_SIGNING_KEY.length < 32 ||
-      !env.GITHUB_ORG || !env.APP_ORIGIN) return false;
+      !env.GITHUB_ORG || !env.APP_ORIGIN ||
+      !env.GITHUB_APP_ID || !/^\d+$/.test(env.GITHUB_APP_ID) ||
+      !env.GITHUB_APP_INSTALLATION_ID || !/^\d+$/.test(env.GITHUB_APP_INSTALLATION_ID) ||
+      !env.GITHUB_APP_PRIVATE_KEY || !/BEGIN (?:RSA )?PRIVATE KEY/.test(env.GITHUB_APP_PRIVATE_KEY)) return false;
   try {
     const origin = new URL(env.APP_ORIGIN);
     return origin.protocol === "https:" && origin.origin === env.APP_ORIGIN &&
@@ -96,10 +100,14 @@ async function keyedHash(value: string, secret: string): Promise<string> {
   return base64url(new Uint8Array(digest));
 }
 
+function urlPath(request: Request): string {
+  return new URL(request.url).pathname;
+}
+
 async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean> {
   const ip = request.headers.get("cf-connecting-ip");
   if (!ip) return false;
-  const ipHash = await keyedHash(`rate-limit:${ip}`, env.OAUTH_STATE_SIGNING_KEY!);
+  const ipHash = await keyedHash(`rate-limit:${urlPath(request)}:${ip}`, env.OAUTH_STATE_SIGNING_KEY!);
   const now = Date.now();
   const windowStart = new Date(Math.floor(now / 600_000) * 600_000).toISOString();
   await env.DB.prepare("INSERT INTO auth_rate_limits (ip_hash, window_start, request_count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET request_count = CASE WHEN auth_rate_limits.window_start = excluded.window_start THEN auth_rate_limits.request_count + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at")
@@ -170,10 +178,10 @@ async function resolveGitHubIdentity(env: Env, token: string): Promise<GitHubIde
   const emails = await githubJson<Array<{ email: string; primary: boolean; verified: boolean }>>("https://api.github.com/user/emails", token);
   const primary = emails.find((entry) => entry.primary && entry.verified && typeof entry.email === "string");
   if (!primary) throw new Error("VERIFIED_EMAIL_REQUIRED");
-  const membership = await githubJson<{ state?: string }>(
+  const membership = await githubJson<{ state?: string; role?: string }>(
     `https://api.github.com/user/memberships/orgs/${encodeURIComponent(env.GITHUB_ORG || "")}`, token,
   );
-  if (membership.state !== "active") throw new Error("ORG_MEMBERSHIP_REQUIRED");
+  if (membership.state !== "active" || membership.role !== "admin") throw new Error("ORG_OWNER_REQUIRED");
   return {
     email: primary.email.trim().toLowerCase(),
     displayName: typeof user.name === "string" && user.name.trim() ? user.name.trim() : user.login,
@@ -182,27 +190,10 @@ async function resolveGitHubIdentity(env: Env, token: string): Promise<GitHubIde
   };
 }
 
-export async function hasWorkspaceAdmission(env: Env, identity: GitHubIdentity): Promise<boolean> {
-  const configuredOwner = Boolean(env.OWNER_EMAIL && env.OWNER_GITHUB_ID &&
-    identity.email === env.OWNER_EMAIL.trim().toLowerCase() &&
-    identity.githubUserId === env.OWNER_GITHUB_ID);
-  if (configuredOwner) return true;
-  const row = await env.DB.prepare(`SELECT 1 AS allowed
-    WHERE EXISTS (
-      SELECT 1 FROM members m
-      JOIN organization_members om ON om.member_id = m.id
-      JOIN organizations o ON o.id = om.organization_id
-      WHERE lower(m.email) = ? AND m.status = 'active'
-        AND om.status = 'active' AND o.status = 'active'
-    )
-    OR EXISTS (
-      SELECT 1 FROM organization_invitations i
-      JOIN organizations o ON o.id = i.organization_id
-      WHERE lower(i.email) = ? AND i.status = 'pending'
-        AND i.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
-        AND o.status = 'active'
-    )`).bind(identity.email, identity.email).first<{ allowed: number }>();
-  return Boolean(row?.allowed);
+export async function hasWorkspaceAdmission(_env: Env, _identity: GitHubIdentity): Promise<boolean> {
+  // resolveGitHubIdentity has already verified active GitHub organization owner status.
+  // D1 membership is provisioned after bootstrap and never substitutes for live GitHub role.
+  return true;
 }
 
 export async function readGitHubSession(request: Request, env: Env): Promise<GitHubIdentity | null> {
@@ -234,16 +225,14 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
   if (url.pathname === "/auth/session" && request.method === "GET") {
     try {
       const identity = await readGitHubSession(request, env);
-      const canBootstrap = Boolean(identity && env.OWNER_EMAIL && env.OWNER_GITHUB_ID &&
-        identity.email === env.OWNER_EMAIL.trim().toLowerCase() &&
-        identity.githubUserId === env.OWNER_GITHUB_ID);
-      return new Response(JSON.stringify(identity
-        ? { authenticated: true, canBootstrap, user: { login: identity.githubLogin, displayName: identity.displayName } }
+      const isOwner = identity ? await isCurrentGitHubOrganizationOwner(env, identity) : false;
+      return new Response(JSON.stringify(identity && isOwner
+        ? { authenticated: true, canBootstrap: true, user: { login: identity.githubLogin, displayName: identity.displayName } }
         : { authenticated: false, canBootstrap: false }), {
         status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
       });
     } catch {
-      return new Response(JSON.stringify({ authenticated: false }), {
+      return new Response(JSON.stringify({ authenticated: false, canBootstrap: false }), {
         status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
       });
     }
@@ -360,9 +349,23 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
         clear,
         `${SESSION_COOKIE}=${rawSession}; Path=/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax`,
       ]);
-    } catch {
-      try { await audit(env, request, "login_failed", undefined, "AUTHENTICATION_FAILED"); } catch { /* no sensitive logging */ }
-      return redirect("/?auth_error=sign_in_failed", [clear]);
+    } catch (error) {
+      const failureCode = error instanceof Error ? error.message : "UNKNOWN_AUTH_FAILURE";
+      const safeCodes = new Set([
+        "TOKEN_EXCHANGE_REJECTED",
+        "GITHUB_API_REJECTED",
+        "GITHUB_IDENTITY_INVALID",
+        "VERIFIED_EMAIL_REQUIRED",
+        "ORG_OWNER_REQUIRED",
+      ]);
+      const detailCode = safeCodes.has(failureCode) ? failureCode : "AUTHENTICATION_FAILED";
+      try { await audit(env, request, "login_failed", undefined, detailCode); } catch { /* do not expose audit failures */ }
+      const publicCode = detailCode === "TOKEN_EXCHANGE_REJECTED" ? "token_exchange_failed"
+        : detailCode === "GITHUB_API_REJECTED" ? "github_api_unavailable"
+        : detailCode === "VERIFIED_EMAIL_REQUIRED" ? "verified_email_required"
+        : detailCode === "ORG_OWNER_REQUIRED" ? "owner_access_required"
+        : "sign_in_failed";
+      return redirect(`/?auth_error=${publicCode}`, [clear]);
     }
   }
 
