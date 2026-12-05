@@ -8,6 +8,7 @@ on:
     branches:
       - main
       - feat/provider-ready-disabled
+      - feat/github-oauth-auth
     types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
