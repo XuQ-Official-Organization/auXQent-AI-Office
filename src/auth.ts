@@ -7,6 +7,11 @@ export interface AccessIdentity {
 }
 
 export async function verifyAccessIdentity(request: Request, env: Env): Promise<AccessIdentity> {
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET ||
+      !env.OAUTH_STATE_SIGNING_KEY || env.OAUTH_STATE_SIGNING_KEY.length < 32 ||
+      !env.GITHUB_ORG || !env.APP_ORIGIN) {
+    throw new AuthError("AUTH_NOT_CONFIGURED", "GitHub owner authentication is not configured.");
+  }
   // A Cloudflare Access assertion alone cannot establish current GitHub organization ownership.
   // Do not let it bypass the dynamic owner check.
   const identity = await readGitHubSession(request, env).catch(() => {
