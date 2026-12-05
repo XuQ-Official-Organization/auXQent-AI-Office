@@ -68,3 +68,12 @@ BEGIN
   DELETE FROM auth_audit_log
    WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-180 days');
 END;
+
+-- Prune expired and long-revoked opaque sessions when a new session is created.
+CREATE TRIGGER trg_auth_session_retention
+AFTER INSERT ON auth_sessions
+BEGIN
+  DELETE FROM auth_sessions
+   WHERE expires_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+      OR revoked_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-30 days');
+END;
