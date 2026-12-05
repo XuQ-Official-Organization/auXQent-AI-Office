@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e12">
+  <meta name="description" content="XûQ Central Command Center — one considered workspace for the entire XûQ ecosystem.">
+  <title>XûQ Central Command Center</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%230b0e12'/%3E%3Cpath d='M24 23h17l35 54H59zM76 23H59L24 77h17z' fill='%23c9f06a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="XûQ Central Command Center home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M7 6h7l19 28h-7L7 6Zm26 0h-7L7 34h7L33 6Z"/></svg></span>
+        <span class="brand-copy"><strong>XûQ</strong><small>Central Command Center</small></span>
+      </a>
+      <div class="side-caption">WORKSPACE</div>
+      <nav class="primary-nav" aria-label="Workspace views">
+        <button class="nav-item active" data-view="all"><span class="nav-icon">▦</span><span>All projects</span><span class="nav-count" id="nav-project-count">—</span></button>
+        <button class="nav-item" data-view="favorites"><span class="nav-icon">☆</span><span>Favorites</span></button>
+        <button class="nav-item" data-view="recent"><span class="nav-icon">↺</span><span>Recently opened</span></button>
+        <button class="nav-item" data-view="tasks"><span class="nav-icon">☷</span><span>Task Engine</span></button>
+        <button class="nav-item" data-view="workforce"><span class="nav-icon">✦</span><span>AI Workforce</span></button>
+        <button class="nav-item" data-view="central-agent"><span class="nav-icon">◎</span><span>Central Agent</span></button>
+        <button class="nav-item" data-view="ai-offices"><span class="nav-icon">▧</span><span>AI Offices</span></button>
+        <button class="nav-item" data-view="messenger"><span class="nav-icon">✉</span><span>Messenger</span></button>
+        <button class="nav-item" data-view="automation"><span class="nav-icon">⟳</span><span>Automation</span></button>
+        <button class="nav-item" data-view="ai-providers"><span class="nav-icon">✧</span><span>AI Providers</span></button>
+        <button class="nav-item" data-view="mcp"><span class="nav-icon">⌘</span><span>MCP</span></button>
+        <button class="nav-item" data-view="admin"><span class="nav-icon">⚙</span><span>Administration</span></button>
+        <button class="nav-item" data-view="orchestrator"><span class="nav-icon">⌘</span><span>Orchestrator</span></button>
+        <button class="nav-item" data-view="analytics"><span class="nav-icon">▥</span><span>Analytics</span></button>
+        <button class="nav-item" data-view="monitoring"><span class="nav-icon">◉</span><span>Monitoring</span></button>
+        <button class="nav-item" data-view="knowledge"><span class="nav-icon">▤</span><span>Knowledge</span></button>
+        <button class="nav-item" data-view="integrations"><span class="nav-icon">⌘</span><span>Integrations</span></button>
+        <button class="nav-item" data-view="approvals"><span class="nav-icon">✓</span><span>Approvals</span></button>
+      </nav>
+      <div class="side-divider"></div>
+      <div class="side-caption quick-caption">PINNED SHORTCUTS</div>
+      <div id="quick-links" class="quick-links"><span class="quick-empty">Your most-used links appear here.</span></div>
+      <div class="sidebar-bottom">
+        <div class="connection-indicator"><span class="status-dot"></span><span>PRIVATE WORKSPACE</span></div>
+        <div class="sidebar-footnote">A single point of control<br>for the XûQ ecosystem.</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="mobile-brand">
+          <span class="mobile-mark">X</span>
+          <span><strong>XûQ</strong><small>Central Command Center</small></span>
+        </div>
+        <label class="search-box">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input id="search" type="search" placeholder="Search projects, providers, resources, and links…" autocomplete="off" aria-label="Search projects, providers, resources, and links">
+          <kbd>⌘ K</kbd>
+        </label>
+        <div class="topbar-actions">
+          <span class="today-label" id="today-label"></span>
+          <button id="theme-toggle" class="icon-button" aria-label="Switch color theme" title="Switch color theme"><span aria-hidden="true">◐</span></button>
+          <button id="add-project" class="primary-button"><span class="plus">＋</span><span>New project</span></button>
+          <button id="add-task" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New task</span></button>
+          <button id="add-agent" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New agent</span></button>
+          <button id="add-central-agent-intake" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New intake</span></button>
+          <button id="add-ai-office" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New office</span></button>
+          <button id="add-conversation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New conversation</span></button>
+          <button id="add-automation" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New workflow</span></button>
+          <button id="add-ai-provider" class="primary-button" type="button" hidden><span class="plus">＋</span><span>Connect provider</span></button>
+          <button id="add-mcp-server" class="primary-button" type="button" hidden><span class="plus">＋</span><span>Register MCP server</span></button>
+          <button id="add-orchestration-plan" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New plan</span></button>
+          <button id="add-knowledge" class="primary-button" type="button" hidden><span class="plus">＋</span><span>New document</span></button>
+        </div>
+      </header>
+
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="eyebrow-line"></span> THE XÛQ ECOSYSTEM · PRIVATE WORKSPACE</div>
+          <h1>Everything in its place.<br><span>Everything in command.</span></h1>
+          <p>Your projects, platforms, and essential destinations — brought together in one clear view.</p>
+          <div class="hero-meta"><span class="live-pulse"></span> YOUR WORKSPACE IS READY <span class="meta-divider">/</span> <span id="hero-date">PERSONAL COMMAND SPACE</span></div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
+          <div class="hero-core"><svg viewBox="0 0 100 100"><path d="M15 15h18l52 70H67L15 15Zm70 0H67L15 85h18L85 15Z"/></svg></div>
+          <span class="orbit-label label-top">XÛQ / SYSTEM</span><span class="orbit-label label-bottom">ONE ECOSYSTEM</span>
+          <i class="orbit-point point-one"></i><i class="orbit-point point-two"></i><i class="orbit-point point-three"></i>
+        </div>
+        <div class="hero-index">01 <span>—</span> COMMAND</div>
+      </section>
+
+      <section class="overview" aria-label="Workspace overview">
+        <div class="overview-heading"><div><span class="section-kicker">AT A GLANCE</span><h2>Workspace overview</h2></div><span class="overview-note">YOUR PERSONAL CONTROL SPACE</span></div>
+        <div class="metrics">
+          <article class="metric-card metric-primary"><span class="metric-label">TOTAL PROJECTS</span><strong id="count-projects">—</strong><span class="metric-foot">Across your ecosystem</span><span class="metric-symbol">▦</span></article>
+          <article class="metric-card"><span class="metric-label">QUICK ACCESS LINKS</span><strong id="count-shortcuts">—</strong><span class="metric-foot">Connected destinations</span><span class="metric-symbol">↗</span></article>
+          <article class="metric-card"><span class="metric-label">SAVED FAVORITES</span><strong id="count-favorites">—</strong><span class="metric-foot">Your priority destinations</span><span class="metric-symbol">☆</span></article>
+          <article class="metric-card"><span class="metric-label">RECENT ACTIVITY</span><strong id="count-recent">—</strong><span class="metric-foot">Recently opened links</span><span class="metric-symbol">↺</span></article>
+        </div>
+        <div class="portfolio-breakdown" aria-label="Portfolio composition and lifecycle">
+          <div class="breakdown-group"><span class="breakdown-heading">WORKSPACE COMPOSITION</span><div class="breakdown-values"><span>Businesses <strong id="count-businesses">—</strong></span><span>Projects / Websites <strong id="count-workspaces">—</strong></span><span>Systems / Tools <strong id="count-systems">—</strong></span></div></div>
+          <div class="breakdown-group"><span class="breakdown-heading">LIFECYCLE STATUS</span><div class="breakdown-values"><span>Active <strong id="count-active">—</strong></span><span>Paused <strong id="count-paused">—</strong></span><span>Archived <strong id="count-archived">—</strong></span></div></div>
+        </div>
+      </section>
+
+      <section class="operations-section" aria-labelledby="operations-title">
+        <div class="operations-heading"><div><span class="section-kicker">SYSTEM OVERSIGHT</span><h2 id="operations-title">Operations Center</h2><p>Live application, database, portfolio, and hierarchy integrity checks.</p></div><button id="refresh-operations" class="secondary-button" type="button">↻ Refresh checks</button></div>
+        <div id="operations-panel" class="operations-panel" aria-live="polite">
+          <div class="operation-status"><span class="operation-indicator pending"></span><div><strong>Checking workspace services</strong><small>Waiting for the first diagnostics response.</small></div></div>
+        </div>
+        <p id="operations-checked" class="operations-checked">Diagnostics have not run yet.</p>
+      </section>
+
+      <section id="task-section" class="task-section" hidden aria-labelledby="tasks-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">WORK EXECUTION CONTROL</span><h2 id="tasks-title">Task Engine</h2><p>One owner-scoped task register for work, priorities, dependencies, and auditable status changes. Tasks are tracked here; no agent or automation runs without a separate approved execution path.</p></div>
+          <div class="task-heading-actions"><label class="task-filter-label" for="task-status-filter">STATUS</label><select id="task-status-filter" class="task-status-filter"><option value="">All tasks</option><option value="inbox">Inbox</option><option value="ready">Ready</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select><label class="task-filter-label" for="task-priority-filter">PRIORITY</label><select id="task-priority-filter" class="task-status-filter"><option value="">Any priority</option><option value="urgent">Urgent</option><option value="high">High</option><option value="normal">Normal</option><option value="low">Low</option></select><label class="task-filter-label" for="task-due-filter">DUE</label><select id="task-due-filter" class="task-status-filter"><option value="">Any due date</option><option value="overdue">Overdue</option><option value="upcoming">Upcoming</option><option value="none">No due date</option></select><label class="task-filter-label" for="task-assignment-filter">ASSIGNMENT</label><select id="task-assignment-filter" class="task-status-filter"><option value="">Any assignment</option><option value="assigned">Assigned</option><option value="unassigned">Unassigned</option></select><label class="task-filter-label" for="task-workspace-filter">WORKSPACE</label><select id="task-workspace-filter" class="task-status-filter"><option value="">All workspaces</option></select><button id="refresh-tasks" class="secondary-button" type="button">↻ Refresh</button></div>
+        </div>
+        <div id="tasks-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="task-summary"><span id="task-count">0 tasks</span><span>Task Engine is the single source of truth for task status.</span></div>
+        <section class="task-template-section" aria-labelledby="task-templates-title">
+          <div class="integration-block-heading"><div><h3 id="task-templates-title">Reusable task templates</h3><p>Save a task structure once, then create new canonical tasks from it.</p></div></div>
+          <div id="task-template-list" class="task-template-list"><div class="loading">Loading task templates…</div></div>
+        </section>
+        <div id="task-list" class="task-list"><div class="loading">Loading tasks…</div></div>
+      </section>
+
+      <section id="workforce-section" class="workforce-section" hidden aria-labelledby="workforce-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">AGENT DIRECTORY &amp; ASSIGNMENTS</span><h2 id="workforce-title">AI Workforce</h2><p>Register agent profiles, capabilities, and task assignments. This module does not activate models or execute agents.</p></div>
+          <button id="refresh-workforce" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="workforce-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Execution disabled</strong><span>Agent profiles and assignments are organizational records only. No model calls, paid AI, or automated execution are enabled.</span></div>
+        <div class="integration-summary" id="workforce-summary">
+          <div class="integration-summary-card"><span>AGENTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>AVAILABLE</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OPEN ASSIGNMENTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>RECENT EVENTS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="agent-directory-title">
+          <div class="integration-block-heading"><div><h3 id="agent-directory-title">Agent directory</h3><p>Roles, capabilities, provider metadata, and operating boundaries.</p></div></div>
+          <div id="agent-directory" class="agent-directory"><div class="loading">Loading agent profiles…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="agent-assignments-title">
+          <div class="integration-block-heading"><div><h3 id="agent-assignments-title">Task assignments</h3><p>Proposed and accepted assignments linked to the Task Engine.</p></div></div>
+          <div id="agent-assignments" class="integration-list"><div class="loading">Loading assignments…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="agent-events-title">
+          <div class="integration-block-heading"><div><h3 id="agent-events-title">Workforce activity</h3><p>Append-only agent and assignment events.</p></div></div>
+          <div id="agent-events" class="integration-list"><div class="loading">Loading workforce activity…</div></div>
+        </section>
+      </section>
+
+      <section id="central-agent-section" class="central-agent-section" hidden aria-labelledby="central-agent-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">OWNER-BOUND OPERATIONS COORDINATION</span><h2 id="central-agent-title">Central Agent</h2><p>One control point for task intake and cross-module context. It prepares work and organizes information; it does not autonomously execute agents or external actions.</p></div>
+          <button id="refresh-central-agent" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="central-agent-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Manual operating mode · Execution disabled</strong><span>Central Agent can create canonical tasks and read authorized workspace context. Agent dispatch, automation execution, provider actions, paid AI, and external MCP remain disabled.</span></div>
+        <div id="central-agent-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>OPEN TASKS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>AVAILABLE AGENTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>PUBLISHED KNOWLEDGE</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ACTIVE PLANS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="central-agent-intake-title">
+          <div class="integration-block-heading"><div><h3 id="central-agent-intake-title">Task intake</h3><p>Submit a request once. It becomes a canonical inbox task and is visible in Task Engine.</p></div></div>
+          <form id="central-agent-intake-form" class="central-agent-intake-form">
+            <label>Task title<input name="title" maxlength="120" required placeholder="What needs to be done?"></label>
+            <label>Request details<textarea name="request_text" maxlength="4000" rows="4" required placeholder="Describe the desired outcome, context, and constraints."></textarea></label>
+            <label>Priority<select name="priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
+            <button class="primary-button" type="submit">＋ Accept as Task</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="central-agent-context-title">
+          <div class="integration-block-heading"><div><h3 id="central-agent-context-title">Workspace context</h3><p>Read-only summaries from canonical modules; no duplicate project or task records are created.</p></div></div>
+          <div id="central-agent-context" class="central-agent-context"><div class="loading">Loading authorized workspace context…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="central-agent-intakes-title">
+          <div class="integration-block-heading"><div><h3 id="central-agent-intakes-title">Recent intakes</h3><p>Requests accepted into the Task Engine with their linked task status.</p></div></div>
+          <div id="central-agent-intakes" class="integration-list"><div class="loading">Loading intake history…</div></div>
+        </section>
+      </section>
+
+      <section id="ai-offices-section" class="ai-offices-section" hidden aria-labelledby="ai-offices-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">RESPONSIBILITY &amp; COORDINATION LAYERS</span><h2 id="ai-offices-title">AI Offices</h2><p>Organize agent profiles into responsibility-based offices, link canonical workspace resources, and coordinate task handoffs without duplicating tasks or executing agents.</p></div>
+          <button id="refresh-ai-offices" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="ai-offices-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Manual coordination only · Execution disabled</strong><span>Office membership is organizational metadata. Handoffs reference existing Task Engine records. No agent dispatch, provider execution, paid AI, or external MCP is enabled.</span></div>
+        <div id="ai-offices-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>OFFICES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ACTIVE MEMBERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>LINKED RESOURCES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OPEN HANDOFFS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="ai-office-create-title">
+          <div class="integration-block-heading"><div><h3 id="ai-office-create-title">Create an office</h3><p>Define its purpose and responsibility boundary.</p></div></div>
+          <form id="ai-office-form" class="ai-office-form">
+            <label>Office name<input name="name" maxlength="100" required placeholder="e.g. Product Operations"></label>
+            <label>Description<input name="description" maxlength="2000" placeholder="What this office is responsible for"></label>
+            <label>Responsibilities<textarea name="responsibilities" maxlength="4000" rows="3" placeholder="Define scope, ownership, and what stays outside this office."></textarea></label>
+            <button class="primary-button" type="submit">＋ Create office</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-office-directory-title">
+          <div class="integration-block-heading"><div><h3 id="ai-office-directory-title">Office directory</h3><p>Manage members and link shared canonical records.</p></div></div>
+          <div id="ai-offices-list" class="ai-offices-list"><div class="loading">Loading AI Offices…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-office-handoffs-title">
+          <div class="integration-block-heading"><div><h3 id="ai-office-handoffs-title">Cross-office handoffs</h3><p>Propose, accept, decline, or complete a handoff for an existing task.</p></div></div>
+          <form id="ai-office-handoff-form" class="ai-office-handoff-form">
+            <label>From office<select name="source_office_id" required><option value="">Choose source</option></select></label>
+            <label>To office<select name="target_office_id" required><option value="">Choose target</option></select></label>
+            <label>Canonical task<select name="task_id" required><option value="">Choose task</option></select></label>
+            <label>Notes<textarea name="notes" maxlength="2000" rows="2" placeholder="Context for the receiving office"></textarea></label>
+            <button class="primary-button" type="submit">Propose handoff</button>
+          </form>
+          <div id="ai-office-handoffs" class="integration-list"><div class="loading">Loading office handoffs…</div></div>
+        </section>
+      </section>
+
+      <section id="messenger-section" class="messenger-section" hidden aria-labelledby="messenger-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">OWNER-SCOPED INTERNAL COMMUNICATION</span><h2 id="messenger-title">Messenger</h2><p>Keep project and operational conversations connected to canonical tasks, offices, and orchestration plans.</p></div>
+          <button id="refresh-messenger" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="messenger-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Internal messaging · No external delivery</strong><span>Messages are stored in this workspace. Agent participants are directory references only; no agent sends messages or runs automatically. External email, SMS, and push notifications are not enabled.</span></div>
+        <div class="messenger-layout">
+          <aside class="messenger-inbox"><div class="integration-block-heading"><div><h3>Conversations</h3><p id="messenger-count">0 conversations</p></div></div><div id="conversation-list" class="conversation-list"><div class="loading">Loading conversations…</div></div></aside>
+          <section class="messenger-thread" aria-label="Conversation thread">
+            <div id="messenger-empty" class="integration-empty">Select a conversation or create a new one.</div>
+            <div id="messenger-thread-content" hidden>
+              <div class="messenger-thread-heading"><div><strong id="messenger-thread-title"></strong><small id="messenger-thread-context"></small></div><button id="messenger-archive" class="mini-button" type="button">Archive</button></div>
+              <div id="messenger-messages" class="messenger-messages" aria-live="polite"></div>
+              <form id="messenger-message-form" class="messenger-message-form"><label class="sr-only" for="messenger-message-body">Write a message</label><textarea id="messenger-message-body" name="body" maxlength="8000" rows="2" required placeholder="Write a message…"></textarea><button class="primary-button" type="submit">Send</button></form>
+            </div>
+          </section>
+        </div>
+        <section class="integration-block" aria-labelledby="messenger-create-title">
+          <div class="integration-block-heading"><div><h3 id="messenger-create-title">Create conversation</h3><p>Optionally attach a canonical task, office, or orchestration plan and invite agent profiles as non-executing participants.</p></div></div>
+          <form id="messenger-create-form" class="messenger-create-form">
+            <label>Conversation title<input name="title" maxlength="160" required placeholder="e.g. Website launch coordination"></label>
+            <label>Context type<select name="context_type"><option value="">No linked context</option><option value="task">Task</option><option value="ai_office">AI Office</option><option value="orchestration_plan">Orchestration plan</option></select></label>
+            <label>Context record<select name="context_id"><option value="">Choose a context record</option></select></label>
+            <label>Agent participants<select name="agent_ids" multiple size="4"></select></label>
+            <button class="primary-button" type="submit">＋ Create conversation</button>
+          </form>
+        </section>
+      </section>
+
+      <section id="automation-section" class="automation-section" hidden aria-labelledby="automation-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">VERSIONED WORKFLOW PLANNING</span><h2 id="automation-title">Automation</h2><p>Define bounded workflow steps, validate conditions, and create auditable dry-run plans connected to canonical modules.</p></div>
+          <button id="refresh-automation" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="automation-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Execution disabled · Triggers disabled</strong><span>Workflows can be versioned and planned only. All write, provider, MCP, and paid-AI steps are blocked in plans. Schedules and event triggers are stored disabled. No worker, agent, or external service is invoked.</span></div>
+        <div id="automation-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>WORKFLOWS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>READY</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>DRY-RUN PLANS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>APPROVAL-BLOCKED</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="automation-create-title">
+          <div class="integration-block-heading"><div><h3 id="automation-create-title">Define workflow</h3><p>Steps are declarative records. They are not executed by saving or planning.</p></div></div>
+          <form id="automation-form" class="automation-form">
+            <label>Workflow name<input name="name" maxlength="120" required placeholder="e.g. Weekly project review"></label>
+            <label>Description<textarea name="description" maxlength="2000" rows="2" placeholder="Describe the intended workflow outcome."></textarea></label>
+            <label class="automation-steps-label">Workflow steps · JSON<textarea name="steps_json" rows="9" required spellcheck="false">[
+  {
+    "action_type": "knowledge.read",
+    "payload": {},
+    "condition": {},
+    "timeout_ms": 30000,
+    "retry_limit": 0
+  }
+]</textarea></label>
+            <p class="field-help">Supported planned actions: task.create, task.update, agent.assign, approval.request, knowledge.read, provider.read, provider.write, mcp.call, ai.invoke_paid. Only read steps are marked planned; all write/external/paid steps are blocked.</p>
+            <button class="primary-button" type="submit">＋ Save workflow</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="automation-directory-title">
+          <div class="integration-block-heading"><div><h3 id="automation-directory-title">Workflow directory</h3><p>Version history is immutable. Mark a workflow ready to create a dry-run plan.</p></div></div>
+          <div id="automation-workflows" class="automation-workflows"><div class="loading">Loading workflows…</div></div>
+        </section>
+      </section>
+
+      <section id="ai-providers-section" class="ai-providers-section" hidden aria-labelledby="ai-providers-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">MODEL CATALOG &amp; ROUTING CONFIGURATION</span><h2 id="ai-providers-title">AI Providers</h2><p>Configure provider connections, model capability metadata, and versioned routing profiles without invoking any model.</p></div>
+          <button id="refresh-ai-providers" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="ai-providers-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Paid AI disabled · Model execution disabled · Budget $0</strong><span>Credentials are encrypted at rest. Connections remain unverified until an approved health-check workflow exists. Model profiles and routing rules are configuration only; no inference, fallback, or paid provider request is performed.</span></div>
+        <div id="ai-providers-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CONNECTIONS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>MODEL PROFILES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ROUTING PROFILES</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="ai-provider-catalog-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-catalog-title">Provider catalog</h3><p>Provider protocols and capability families. Model identifiers are configured explicitly and are not claimed as live-discovered.</p></div></div>
+          <div id="ai-provider-catalog" class="ai-provider-catalog"><div class="loading">Loading provider catalog…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-provider-connect-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-connect-title">Add provider connection</h3><p>Connection metadata only. No external verification or model call is performed.</p></div></div>
+          <form id="ai-provider-connection-form" class="ai-provider-form">
+            <label>Provider<select name="provider_key"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="google">Google AI</option><option value="cloudflare_workers_ai">Cloudflare Workers AI</option></select></label>
+            <label>Connection name<input name="display_name" maxlength="120" required placeholder="e.g. Primary AI account"></label>
+            <label>Account label<input name="account_label" maxlength="160" placeholder="Optional account or workspace label"></label>
+            <label>Custom HTTPS endpoint<input name="base_url" maxlength="2048" placeholder="Optional HTTPS base URL"></label>
+            <button class="primary-button" type="submit">＋ Add connection</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-provider-connections-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-connections-title">Connections &amp; encrypted credentials</h3><p>Credential rotation replaces the encrypted value; revocation removes it. Secrets are never returned to the browser.</p></div></div>
+          <div id="ai-provider-connections" class="ai-provider-connections"><div class="loading">Loading AI provider connections…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-model-profiles-title">
+          <div class="integration-block-heading"><div><h3 id="ai-model-profiles-title">Model profiles</h3><p>Record model identifiers, context windows, and capability metadata. Profiles remain non-executable.</p></div></div>
+          <form id="ai-model-profile-form" class="ai-provider-form">
+            <label>Provider connection<select name="connection_id" required><option value="">Choose a connection</option></select></label>
+            <label>Model identifier<input name="model_key" maxlength="120" required placeholder="Provider model identifier"></label>
+            <label>Display name<input name="display_name" maxlength="120" required placeholder="Friendly model name"></label>
+            <label>Context window<input name="context_window" type="number" min="1" max="2000000" placeholder="Optional token count"></label>
+            <label>Capabilities<select name="capabilities" multiple size="4"><option value="text">Text</option><option value="structured_output">Structured output</option><option value="tool_use">Tool use</option><option value="vision">Vision</option><option value="embeddings">Embeddings</option><option value="audio">Audio</option><option value="image_generation">Image generation</option></select></label>
+            <button class="primary-button" type="submit">＋ Save model profile</button>
+          </form>
+          <div id="ai-model-profiles" class="ai-model-profiles"><div class="loading">Loading model profiles…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-routing-profiles-title">
+          <div class="integration-block-heading"><div><h3 id="ai-routing-profiles-title">Routing profiles</h3><p>Define primary and fallback model references. Preview shows configuration only and never sends a model request.</p></div></div>
+          <form id="ai-routing-profile-form" class="ai-provider-form">
+            <label>Profile name<input name="name" maxlength="120" required placeholder="e.g. Central Agent default"></label>
+            <label>Purpose<input name="purpose" maxlength="80" required placeholder="e.g. central_agent"></label>
+            <label>Primary model<select name="primary_model_profile_id" required><option value="">Choose primary model</option></select></label>
+            <label>Fallback models<select name="fallback_profile_ids" multiple size="4"></select></label>
+            <button class="primary-button" type="submit">＋ Save routing profile</button>
+          </form>
+          <div id="ai-routing-profiles" class="ai-routing-profiles"><div class="loading">Loading routing profiles…</div></div>
+          <div id="ai-routing-preview" class="ai-routing-preview" hidden></div>
+        </section>
+        <section class="integration-block" aria-labelledby="ai-provider-events-title">
+          <div class="integration-block-heading"><div><h3 id="ai-provider-events-title">Provider configuration activity</h3><p>Append-only audit of connection and credential lifecycle changes.</p></div></div>
+          <div id="ai-provider-events" class="integration-list"><div class="loading">Loading provider activity…</div></div>
+        </section>
+      </section>
+
+      <section id="mcp-section" class="mcp-section" hidden aria-labelledby="mcp-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">MODEL CONTEXT PROTOCOL REGISTRY</span><h2 id="mcp-title">MCP</h2><p>Register trusted server metadata, manage encrypted credentials, review tool schemas, and define scopes before any future external execution.</p></div>
+          <button id="refresh-mcp" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="mcp-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>External MCP execution disabled · Tool execution disabled</strong><span>Server registration and tool metadata are configuration-only. No remote discovery, health check, tool call, or external request is performed. Endpoints must be public HTTPS; local/private destinations are rejected. All tools remain disabled.</span></div>
+        <div id="mcp-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>SERVERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>REVIEWED / TRUSTED</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>TOOL METADATA</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ENABLED TOOLS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="mcp-register-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-register-title">Register server</h3><p>Record a server endpoint and read-only scopes. Registration does not connect to the endpoint.</p></div></div>
+          <form id="mcp-server-form" class="mcp-form">
+            <label>Server name<input name="name" maxlength="120" required placeholder="e.g. Internal documentation server"></label>
+            <label>Transport<select name="transport"><option value="streamable_http">Streamable HTTP</option><option value="sse">Server-Sent Events</option></select></label>
+            <label>Public HTTPS endpoint<input name="endpoint_url" type="url" maxlength="2048" required placeholder="https://mcp.example.com/mcp"></label>
+            <label>Granted read scopes<select name="granted_scopes" multiple size="4"><option value="tools:list">List tools</option><option value="tools:read">Read tool metadata</option><option value="resources:read">Read resources</option><option value="prompts:read">Read prompts</option><option value="tasks:read">Read tasks</option><option value="knowledge:read">Read knowledge</option><option value="files:read">Read files</option></select></label>
+            <button class="primary-button" type="submit">＋ Register server</button>
+          </form>
+        </section>
+        <section class="integration-block" aria-labelledby="mcp-servers-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-servers-title">Server registry</h3><p>Manage trust levels, lifecycle, credentials, and manually imported tool metadata.</p></div></div>
+          <div id="mcp-servers" class="mcp-servers"><div class="loading">Loading MCP servers…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="mcp-tools-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-tools-title">Registered tool metadata</h3><p>Review risk classifications and input schemas. Tool preview is read-only and never executes the tool.</p></div></div>
+          <div id="mcp-tools" class="mcp-tools"><div class="loading">Loading MCP tool metadata…</div></div>
+          <div id="mcp-tool-preview" class="mcp-tool-preview" hidden></div>
+        </section>
+        <section class="integration-block" aria-labelledby="mcp-events-title">
+          <div class="integration-block-heading"><div><h3 id="mcp-events-title">MCP registry activity</h3><p>Append-only audit trail for server, credential, trust, and tool metadata changes.</p></div></div>
+          <div id="mcp-events" class="integration-list"><div class="loading">Loading MCP activity…</div></div>
+        </section>
+      </section>
+
+      <section id="knowledge-section" class="knowledge-section" hidden aria-labelledby="knowledge-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">OWNER-SCOPED KNOWLEDGE BASE</span><h2 id="knowledge-title">Knowledge</h2><p>Store notes, operating procedures, research, and HTTPS references with version history and searchable content. External sources are not fetched automatically.</p></div>
+          <div class="task-heading-actions"><label class="task-filter-label" for="knowledge-status-filter">STATUS</label><select id="knowledge-status-filter" class="task-status-filter"><option value="">All documents</option><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select><button id="refresh-knowledge" class="secondary-button" type="button">↻ Refresh</button></div>
+        </div>
+        <div id="knowledge-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="task-summary"><span id="knowledge-count">0 documents</span><span>Each content edit creates an immutable version.</span></div>
+        <div id="knowledge-list" class="knowledge-list"><div class="loading">Loading Knowledge library…</div></div>
+      </section>
+
+      <section id="orchestrator-section" class="orchestrator-section" hidden aria-labelledby="orchestrator-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">DEPENDENCY-AWARE WORK PLANNING</span><h2 id="orchestrator-title">Orchestrator</h2><p>Compose existing Task Engine records into ordered plans. This module coordinates planning only; it does not dispatch agents or execute automations.</p></div>
+          <button id="refresh-orchestrator" class="secondary-button" type="button">↻ Refresh</button>
+        </div>
+        <div id="orchestrator-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Execution disabled</strong><span>Plans reference existing tasks without duplicating them. Readiness checks validate dependency order and external blockers. No agent, automation, provider, or MCP execution is activated.</span></div>
+        <div id="orchestration-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>PLANS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>DRAFT</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>READY</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>COMPLETED</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="orchestration-plans-title">
+          <div class="integration-block-heading"><div><h3 id="orchestration-plans-title">Plans</h3><p>Ordered task sequences with explicit readiness checks.</p></div></div>
+          <div id="orchestration-plans" class="orchestration-plans"><div class="loading">Loading plans…</div></div>
+        </section>
+      </section>
+
+      <section id="analytics-section" class="analytics-section" hidden aria-labelledby="analytics-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">CROSS-MODULE READ MODEL</span><h2 id="analytics-title">Analytics</h2><p>Owner-scoped operational metrics aggregated from the canonical Task Engine, AI Workforce, Knowledge, Orchestrator, and provider inventory records.</p></div>
+          <div class="analytics-actions"><button id="capture-analytics-snapshot" class="primary-button" type="button">Capture snapshot</button><button id="refresh-analytics" class="secondary-button" type="button">↻ Refresh</button></div>
+        </div>
+        <div id="analytics-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="analytics-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>TASKS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OPEN TASKS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OVERDUE</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>ACTIVITY · 7 DAYS</span><strong>—</strong></div>
+        </div>
+        <div id="analytics-breakdowns" class="analytics-breakdowns"><div class="loading">Loading cross-module metrics…</div></div>
+        <section class="integration-block" aria-labelledby="analytics-history-title"><div class="integration-block-heading"><div><h3 id="analytics-history-title">Historical snapshots</h3><p>Immutable, owner-scoped point-in-time metrics. Capture snapshots to build trend history.</p></div></div><div id="analytics-history" class="analytics-history"><div class="loading">Loading snapshot history…</div></div></section>
+        <p id="analytics-generated" class="field-help"></p>
+      </section>
+
+      <section id="monitoring-section" class="monitoring-section" hidden aria-labelledby="monitoring-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">OPERATIONAL HEALTH &amp; INCIDENT SIGNALS</span><h2 id="monitoring-title">Monitoring</h2><p>Owner-scoped diagnostics for provider connections, synchronization, task runs, overdue work, and recent audit failures.</p></div>
+          <div class="monitoring-actions"><button id="evaluate-monitoring" class="primary-button" type="button">Evaluate &amp; record incidents</button><button id="refresh-monitoring" class="secondary-button" type="button">↻ Refresh</button></div>
+        </div>
+        <div id="monitoring-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="monitoring-status" class="monitoring-status state-catalog"><strong>—</strong><span>Waiting for diagnostics</span></div>
+        <div id="monitoring-checks" class="integration-summary">
+          <div class="integration-summary-card"><span>PROVIDER ISSUES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>FAILED SYNCS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>FAILED RUNS · 24H</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>OVERDUE TASKS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="monitoring-issues-title">
+          <div class="integration-block-heading"><div><h3 id="monitoring-issues-title">Health signals</h3><p>Summaries only; sensitive provider error payloads are not exposed.</p></div></div>
+          <div id="monitoring-issues" class="monitoring-issues"><div class="loading">Loading diagnostics…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="monitoring-incidents-title"><div class="integration-block-heading"><div><h3 id="monitoring-incidents-title">Incident history</h3><p>Persistent owner-scoped incidents, acknowledgements, resolutions, and event history.</p></div></div><div id="monitoring-incidents" class="monitoring-incidents"><div class="loading">Load incidents after the first evaluation.</div></div></section>
+        <p id="monitoring-generated" class="field-help"></p>
+      </section>
+
+      <section id="integrations-section" class="integrations-section" hidden aria-labelledby="integrations-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">CONNECTED OPERATIONS</span><h2 id="integrations-title">Integrations &amp; resources</h2><p>One inventory for provider accounts, managed resources, synchronization and operational history.</p></div>
+          <button id="refresh-integrations" class="secondary-button" type="button">↻ Refresh inventory</button>
+        </div>
+        <div id="integrations-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="integration-summary" id="integration-summary">
+          <div class="integration-summary-card"><span>PROVIDERS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CONNECTED ACCOUNTS</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>INVENTORY RESOURCES</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>SYNC JOBS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block" aria-labelledby="provider-catalog-title">
+          <div class="integration-block-heading"><div><h3 id="provider-catalog-title">Provider catalog</h3><p>Integration targets and their current implementation state.</p></div></div>
+          <div id="provider-catalog" class="provider-grid"><div class="loading">Loading provider catalog…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="connections-title">
+          <div class="integration-block-heading"><div><h3 id="connections-title">Provider accounts</h3><p>Account connections registered to this private workspace.</p></div></div>
+          <div id="provider-connections" class="integration-list"><div class="loading">Loading provider accounts…</div></div>
+        </section>
+        <section class="integration-block" aria-labelledby="resource-inventory-title">
+          <div class="integration-block-heading"><div><h3 id="resource-inventory-title">Unified resource inventory</h3><p>Provider-owned resources normalized into one searchable inventory.</p></div><span id="resource-total" class="integration-count">0 resources</span></div>
+          <div id="resource-inventory" class="integration-table-wrap"><div class="loading">Loading resource inventory…</div></div>
+          <button id="load-more-resources" class="secondary-button" type="button" hidden>Load more resources</button>
+        </section>
+        <section class="integration-columns">
+          <div class="integration-block"><div class="integration-block-heading"><div><h3>Synchronization</h3><p>Latest provider discovery and refresh status.</p></div></div><div id="provider-sync" class="integration-list"><div class="loading">Loading sync state…</div></div></div>
+          <div class="integration-block"><div class="integration-block-heading"><div><h3>Audit history</h3><p>Recent actions and outcomes. Sensitive detail payloads are not displayed.</p></div></div><div id="integration-audit" class="integration-list"><div class="loading">Loading audit history…</div></div></div>
+        </section>
+        <p id="integrations-checked" class="operations-checked">Inventory has not been checked yet.</p>
+      </section>
+
+      <dialog id="knowledge-dialog" aria-labelledby="knowledge-dialog-title">
+        <div class="dialog-head"><div><div class="eyebrow">KNOWLEDGE LIBRARY</div><h2 id="knowledge-dialog-title">New document</h2><p class="dialog-intro">Save owner-scoped knowledge. Link sources must use HTTPS; no external page is fetched.</p></div><button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button></div>
+        <form id="knowledge-form">
+          <label>Title<input name="title" required maxlength="160" autocomplete="off" placeholder="Document title"></label>
+          <label>Description<input name="description" maxlength="2000" placeholder="Short summary"></label>
+          <label>Content<textarea name="content" rows="9" maxlength="50000" placeholder="Write notes, procedures, or research"></textarea></label>
+          <div class="form-grid">
+            <label>Source type<select name="source_type"><option value="note">Internal note</option><option value="link">HTTPS reference</option></select></label>
+            <label>Source URL<input name="source_url" type="url" maxlength="2048" placeholder="https://example.com/reference"></label>
+          </div>
+          <label>Tags (comma-separated)<input name="tags" maxlength="1000" placeholder="operations, security, research"></label>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Save document</button></div>
+        </form>
+      </dialog>
+
+      <dialog id="orchestration-dialog" aria-labelledby="orchestration-dialog-title">
+        <div class="dialog-head"><div><div class="eyebrow">ORCHESTRATOR</div><h2 id="orchestration-dialog-title">Create plan</h2><p class="dialog-intro">Select existing tasks in execution order. Dependencies must appear earlier in the plan or already be completed.</p></div><button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button></div>
+        <form id="orchestration-form">
+          <label>Plan name<input name="title" required maxlength="120" placeholder="e.g. Website release sequence"></label>
+          <label>Description<textarea name="description" rows="3" maxlength="2000" placeholder="Purpose and completion criteria"></textarea></label>
+          <fieldset class="orchestration-task-field"><legend>Tasks in execution order</legend><div id="orchestration-task-picker" class="orchestration-task-picker"></div><p id="orchestration-task-help" class="field-help">Select tasks, then use the up/down controls to set their exact execution order.</p><ol id="orchestration-selected-tasks" class="orchestration-selected-tasks" aria-live="polite"></ol></fieldset>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Save draft plan</button></div>
+        </form>
+      </dialog>
+
+      <dialog id="agent-dialog" aria-labelledby="agent-dialog-title">
+        <div class="dialog-head"><div><div class="eyebrow">AI WORKFORCE</div><h2 id="agent-dialog-title">Register agent</h2><p class="dialog-intro">Create a descriptive agent profile. Registration does not connect a provider, enable a model, or execute work.</p></div><button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button></div>
+        <form id="agent-form">
+          <label>Agent name<input name="display_name" required maxlength="100" autocomplete="off" placeholder="e.g. Research Analyst"></label>
+          <label>Role<input name="role" required maxlength="80" placeholder="e.g. Research and synthesis"></label>
+          <label>Description<textarea name="description" rows="3" maxlength="2000" placeholder="Responsibilities and boundaries"></textarea></label>
+          <div class="form-grid">
+            <label>Agent type<select name="agent_type"><option value="ai">AI agent profile</option><option value="human">Human collaborator</option><option value="system">System service</option></select></label>
+            <label>Operating mode<select name="operating_mode"><option value="manual_only">Manual only</option><option value="approval_required">Approval required</option></select></label>
+          </div>
+          <div class="form-grid">
+            <label>Provider key (optional)<input name="provider_key" maxlength="40" placeholder="Not connected"></label>
+            <label>Model key (optional)<input name="model_key" maxlength="100" placeholder="Metadata only"></label>
+          </div>
+          <label>Capabilities (comma-separated)<input name="capabilities" maxlength="1000" placeholder="research, planning, documentation"></label>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Save agent profile</button></div>
+        </form>
+      </dialog>
+
+      <dialog id="task-dialog" aria-labelledby="task-dialog-title">
+        <div class="dialog-head"><div><div class="eyebrow">TASK ENGINE</div><h2 id="task-dialog-title">Create task</h2><p class="dialog-intro">Add a task to the central register. This does not start an agent or automation run.</p></div><button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button></div>
+        <form id="task-form">
+          <label>Task title<input name="title" required maxlength="120" autocomplete="off" placeholder="Describe the work to be done"></label>
+          <label>Description<textarea name="description" rows="4" maxlength="4000" placeholder="Context, acceptance criteria, or notes"></textarea></label>
+          <div class="form-grid">
+            <label>Priority<select name="priority"><option value="normal">Normal</option><option value="low">Low</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
+            <label>Due date<input name="due_at" type="date"></label>
+          </div>
+          <label>Workspace / project<select id="task-workspace" name="workspace_id"><option value="">Unassigned</option></select></label>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Create task</button></div>
+        </form>
+      </dialog>
+
+      <dialog id="provider-connect-dialog" aria-labelledby="provider-connect-title">
+        <div class="dialog-head">
+          <div><div class="eyebrow">READ-ONLY PROVIDER CONNECTION</div><h2 id="provider-connect-title">Connect Cloudflare</h2><p id="cloudflare-connect-intro" class="dialog-intro">Your access token is sent directly to the protected Worker, verified with the provider, then encrypted server-side. It is not saved in browser storage.</p></div>
+          <button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button>
+        </div>
+        <form id="cloudflare-connect-form">
+          <label><span id="provider-token-label">Cloudflare API token</span>
+            <input id="cloudflare-api-token" name="token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096" placeholder="Paste your Cloudflare API token">
+          </label>
+          <div class="dialog-actions"><button id="cloudflare-verify-token" class="secondary-button" type="button">Verify token</button></div>
+          <label id="cloudflare-account-field" hidden><span id="provider-account-label">Provider account or organization</span>
+            <select id="cloudflare-account" name="account"></select>
+          </label>
+          <p id="cloudflare-connect-status" class="dialog-intro" role="status" aria-live="polite">Enter a provider access token, then verify it to load accessible accounts.</p>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button id="cloudflare-connect-submit" class="primary-button" type="submit" disabled>Connect account</button></div>
+        </form>
+      </dialog>
+
+      <section id="approvals-section" class="approvals-section" hidden aria-labelledby="approvals-title">
+        <div class="integrations-heading">
+          <div><span class="section-kicker">ACTION GOVERNANCE</span><h2 id="approvals-title">Approval Center</h2><p>Review exact action requests, targets, risk levels and expiry. Approval does not execute the action.</p></div>
+          <div class="approval-heading-actions"><button id="refresh-approvals" class="secondary-button" type="button">↻ Refresh</button><button id="new-approval-request" class="primary-button" type="button">＋ New request</button></div>
+        </div>
+        <div id="approvals-notice" class="notice" role="status" aria-live="polite"></div>
+        <div id="approval-summary" class="integration-summary">
+          <div class="integration-summary-card"><span>PENDING</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>APPROVED</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>CONSUMED</span><strong>—</strong></div>
+          <div class="integration-summary-card"><span>RECENT EVENTS</span><strong>—</strong></div>
+        </div>
+        <section class="integration-block">
+          <div class="integration-block-heading"><div><h3>Action requests</h3><p>Every approval is bound to one actor, action and target.</p></div></div>
+          <div id="approval-list" class="integration-list"><div class="loading">Loading approval requests…</div></div>
+        </section>
+        <section class="integration-block">
+          <div class="integration-block-heading"><div><h3>Approval history</h3><p>Append-only request, decision and consumption events.</p></div></div>
+          <div id="approval-events" class="integration-list"><div class="loading">Loading approval history…</div></div>
+        </section>
+      </section>
+
+      <dialog id="approval-request-dialog" aria-labelledby="approval-request-title">
+        <div class="dialog-head">
+          <div><div class="eyebrow">EXPLICIT ACTION APPROVAL</div><h2 id="approval-request-title">New approval request</h2><p class="dialog-intro">Approval does not execute the action. This creates a review record only; it does not run a deployment, database change, paid AI call, or external execution.</p></div>
+          <button class="icon-button close-dialog" type="button" aria-label="Close dialog">×</button>
+        </div>
+        <form id="approval-request-form">
+          <label>Action identifier<input name="action" required maxlength="120" placeholder="e.g. worker.deploy"></label>
+          <label>Target type<input name="target_type" required maxlength="100" placeholder="e.g. worker"></label>
+          <label>Target ID<input name="target_id" required maxlength="240" placeholder="Exact resource identifier"></label>
+          <label>Provider (optional)<input name="provider_key" maxlength="64" placeholder="e.g. cloudflare"></label>
+          <label>Risk level<select name="risk_level" required><option value="reversible">Reversible</option><option value="sensitive">Sensitive</option><option value="production">Production</option><option value="destructive">Destructive</option><option value="external_execution">External execution</option><option value="paid_ai">Paid AI</option></select></label>
+          <label>Environment<select name="environment" required><option value="development">Development</option><option value="staging">Staging</option><option value="production">Production</option><option value="other">Other</option></select></label>
+          <label>Justification<textarea name="justification" maxlength="500" rows="3" placeholder="Why is this action needed?"></textarea></label>
+          <div class="dialog-actions"><button class="secondary-button close-dialog" type="button">Cancel</button><button class="primary-button" type="submit">Create request</button></div>
+        </form>
+      </dialog>
+
+      <section class="projects-section">
+        <div class="section-toolbar">
+          <div><span class="section-kicker">YOUR ECOSYSTEM</span><h2 id="section-title">All projects</h2><p id="section-subtitle">A structured view of everything you are building.</p></div>
+          <div class="toolbar-actions">
+            <label class="filter-control"><span>WORKSPACE</span><select id="kind-filter" aria-label="Filter by workspace type"><option value="">All workspaces</option><option value="business">Businesses</option><option value="project">Projects / Websites</option><option value="system">Systems / Tools</option></select></label>
+            <label class="filter-control"><span>STATUS</span><select id="status-filter" aria-label="Filter by lifecycle status"><option value="">All statuses</option><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select></label>
+            <label class="filter-control"><span>RESOURCE TYPE</span><select id="category-filter" aria-label="Filter resources by type"><option value="">All resources</option><option>Website</option><option>Admin</option><option>GitHub</option><option>Cloudflare</option><option>Vercel</option><option>Supabase</option><option>Other</option></select></label>
+            <label class="filter-control"><span>ENVIRONMENT</span><select id="environment-filter" aria-label="Filter resources by environment"><option value="">All environments</option><option value="production">Production</option><option value="staging">Staging</option><option value="development">Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other</option></select></label>
+            <button id="export-data" class="secondary-button"><span>↓</span> Export backup</button>
+            <label class="secondary-button import-button"><span>↑</span> Import backup<input id="import-file" type="file" accept="application/json"></label>
+          </div>
+        </div>
+        <div id="notice" class="notice" role="status" aria-live="polite"></div>
+        <section id="project-grid" class="project-grid" aria-live="polite"><div class="loading"><span class="loading-ring"></span> Preparing your workspace…</div></section>
+      </section>
+
+      <footer class="app-footer"><div class="footer-brand"><span class="footer-mark">X</span><span>XûQ Central Command Center</span></div><span class="footer-motto">CLARITY · CONNECTION · CONTROL</span><span id="year"></span></footer>
+    
+      <section id="admin-section" class="admin-section" hidden aria-labelledby="admin-title">
+        <div class="section-heading">
+          <div><span class="section-kicker">ACCOUNT & WORKSPACE GOVERNANCE</span><h2 id="admin-title">Administration</h2><p>Manage account profile, workspace preferences, in-app notifications, and the current role model.</p></div>
+          <button id="refresh-admin" class="secondary-button" type="button">Refresh</button>
+        </div>
+        <div id="admin-notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="workforce-boundary"><strong>Owner-controlled administration · No member invitations</strong><span>Only the authenticated owner can access these settings. Role definitions are established, but adding members, invitations, and delegated access remain disabled until the identity and approval workflow is completed.</span></div>
+        <div class="admin-grid">
+          <section class="integration-block admin-card" aria-labelledby="admin-profile-title">
+            <div class="integration-block-heading"><div><h3 id="admin-profile-title">Account profile</h3><p>Organization label and locale context for this workspace.</p></div></div>
+            <form id="admin-profile-form" class="admin-form">
+              <label>Organization display name<input name="organization_display_name" maxlength="120" required></label>
+              <label>Contact label<input name="contact_label" maxlength="120" placeholder="Optional internal contact label"></label>
+              <label>Timezone<input name="timezone" maxlength="80" required placeholder="Asia/Manila"></label>
+              <button class="primary-button" type="submit">Save account profile</button>
+            </form>
+          </section>
+          <section class="integration-block admin-card" aria-labelledby="admin-preferences-title">
+            <div class="integration-block-heading"><div><h3 id="admin-preferences-title">Workspace preferences</h3><p>Display and landing behavior.</p></div></div>
+            <form id="admin-preferences-form" class="admin-form">
+              <label>Theme<select name="theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></label>
+              <label>Density<select name="density"><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
+              <label>Date format<select name="date_format"><option value="YYYY-MM-DD">YYYY-MM-DD</option><option value="DD/MM/YYYY">DD/MM/YYYY</option><option value="MM/DD/YYYY">MM/DD/YYYY</option></select></label>
+              <label>Default landing view<select name="default_landing_view"><option value="all">All projects</option><option value="favorites">Favorites</option><option value="recent">Recently opened</option></select></label>
+              <button class="primary-button" type="submit">Save workspace preferences</button>
+            </form>
+          </section>
+          <section class="integration-block admin-card" aria-labelledby="admin-notifications-title">
+            <div class="integration-block-heading"><div><h3 id="admin-notifications-title">In-app notifications</h3><p>Notification preferences only; no email or push delivery is configured.</p></div></div>
+            <form id="admin-notifications-form" class="admin-form">
+              <label class="admin-toggle"><input name="tasks" type="checkbox"> Task updates</label>
+              <label class="admin-toggle"><input name="approvals" type="checkbox"> Approval requests</label>
+              <label class="admin-toggle"><input name="security" type="checkbox"> Security events</label>
+              <label class="admin-toggle"><input name="automation" type="checkbox"> Automation status</label>
+              <button class="primary-button" type="submit">Save notification preferences</button>
+            </form>
+          </section>
+          <section class="integration-block admin-card" aria-labelledby="admin-roles-title">
+            <div class="integration-block-heading"><div><h3 id="admin-roles-title">Roles & permissions</h3><p>Reference model only. No additional members can sign in through this control plane yet.</p></div></div>
+            <div id="admin-roles" class="admin-roles"></div>
+            <div id="admin-members" class="admin-members"></div>
+          </section>
+        </div>
+        <section class="integration-block" aria-labelledby="admin-events-title">
+          <div class="integration-block-heading"><div><h3 id="admin-events-title">Administrative audit history</h3><p>Owner-scoped append-only records for profile and preference changes.</p></div></div>
+          <div id="admin-events" class="integration-list"></div>
+        </section>
+      </section>
+</main>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Workspace views">
+    <button class="mobile-nav-item active" data-view="all"><span>▦</span><small>Projects</small></button>
+    <button class="mobile-nav-item" data-view="favorites"><span>☆</span><small>Favorites</small></button>
+    <button class="mobile-nav-item" data-view="recent"><span>↺</span><small>Recent</small></button>
+    <button class="mobile-nav-item" data-view="integrations"><span>⌘</span><small>Integrations</small></button>
+    <button class="mobile-nav-item" data-view="approvals"><span>✓</span><small>Approvals</small></button>
+  </nav>
+
+  <dialog id="project-dialog"><form method="dialog" id="project-form">
+    <div class="dialog-head"><div><p class="eyebrow">WORKSPACE SETTINGS</p><h2 id="project-dialog-title">Add project</h2><p class="dialog-intro">Create a home for one part of your ecosystem.</p></div><button class="icon-button close-dialog" aria-label="Close">×</button></div>
+    <label>Project name<input name="name" maxlength="80" required placeholder="e.g. New business or website"></label>
+    <label>Workspace type<select name="kind"><option value="business">Business / Brand</option><option value="project" selected>Project / Website</option><option value="system">System / Tool</option></select></label>
+    <label>Belongs under<select name="parent_id"><option value="">Top-level workspace</option></select></label>
+    <label>Status<select name="status"><option value="active">Active</option><option value="paused">Paused</option><option value="archived">Archived</option></select></label>
+    <label>Description<input name="description" maxlength="240" placeholder="What is this project?"></label>
+    <label>Personal notes<textarea name="notes" maxlength="2000" rows="4" placeholder="Private notes for this project"></textarea></label>
+    <label>Project symbol<input name="icon" maxlength="8" placeholder="◇"></label>
+    <div class="dialog-actions"><button type="button" class="secondary-button close-dialog">Cancel</button><button class="primary-button" type="submit">Save project <span>→</span></button></div>
+  </form></dialog>
+  <dialog id="shortcut-dialog"><form method="dialog" id="shortcut-form">
+    <div class="dialog-head"><div><p class="eyebrow">QUICK ACCESS</p><h2 id="shortcut-dialog-title">Add shortcut</h2><p class="dialog-intro">Keep an important destination one click away.</p></div><button class="icon-button close-dialog" aria-label="Close">×</button></div>
+    <label>Project<select name="project_id" required></select></label>
+    <label>Shortcut name<input name="title" maxlength="80" required placeholder="e.g. Public website"></label>
+    <label>Destination URL<input name="url" type="url" maxlength="2048" required placeholder="https://…"></label>
+    <label>Category<select name="category"><option>Website</option><option>Admin</option><option>GitHub</option><option>Cloudflare</option><option>Vercel</option><option>Supabase</option><option>Other</option></select></label>
+    <label>Description<input name="description" maxlength="160" placeholder="Optional context"></label>
+    <label>Environment<select name="environment"><option value="production">Production</option><option value="staging">Staging</option><option value="development">Development</option><option value="administration">Administration</option><option value="documentation">Documentation</option><option value="other">Other / Unspecified</option></select></label>
+    <label>Provider / Service<input name="provider" maxlength="80" placeholder="e.g. Cloudflare, GitHub, Vercel"></label>
+    <div class="dialog-actions"><button type="button" class="secondary-button close-dialog">Cancel</button><button class="primary-button" type="submit">Save shortcut <span>→</span></button></div>
+  </form></dialog>
+</body>
+</html>
