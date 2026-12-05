@@ -50,8 +50,8 @@ function configReady(env: Env): boolean {
   if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET ||
       !env.OAUTH_STATE_SIGNING_KEY || env.OAUTH_STATE_SIGNING_KEY.length < 32 ||
       !env.GITHUB_ORG || !env.APP_ORIGIN ||
-      !env.GITHUB_APP_ID || !/^\\d+$/.test(env.GITHUB_APP_ID) ||
-      !env.GITHUB_APP_INSTALLATION_ID || !/^\\d+$/.test(env.GITHUB_APP_INSTALLATION_ID) ||
+      !env.GITHUB_APP_ID || !/^\d+$/.test(env.GITHUB_APP_ID) ||
+      !env.GITHUB_APP_INSTALLATION_ID || !/^\d+$/.test(env.GITHUB_APP_INSTALLATION_ID) ||
       !env.GITHUB_APP_PRIVATE_KEY || !/BEGIN (?:RSA )?PRIVATE KEY/.test(env.GITHUB_APP_PRIVATE_KEY)) return false;
   try {
     const origin = new URL(env.APP_ORIGIN);
