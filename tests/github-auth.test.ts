@@ -112,6 +112,9 @@ describe("GitHub OAuth login initiation", () => {
       GITHUB_CLIENT_ID: "public-client-id",
       GITHUB_CLIENT_SECRET: "test-client-secret",
       GITHUB_ORG: "XuQ-Official-Organization",
+      GITHUB_APP_ID: "12345",
+      GITHUB_APP_INSTALLATION_ID: "67890",
+      GITHUB_APP_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----",
       OAUTH_STATE_SIGNING_KEY: secret,
       APP_ORIGIN: "https://office.example.test",
     } as never;
