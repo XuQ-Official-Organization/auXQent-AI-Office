@@ -43,3 +43,14 @@ CREATE INDEX idx_auth_audit_created
 
 CREATE INDEX idx_auth_audit_github_user
   ON auth_audit_log (github_user_id, created_at);
+
+-- Hashed-IP fixed-window limiter for unauthenticated OAuth endpoints.
+CREATE TABLE auth_rate_limits (
+  ip_hash TEXT PRIMARY KEY,
+  window_start TEXT NOT NULL,
+  request_count INTEGER NOT NULL CHECK (request_count >= 0),
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX idx_auth_rate_limits_updated
+  ON auth_rate_limits (updated_at);
