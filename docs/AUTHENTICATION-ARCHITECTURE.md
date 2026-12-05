@@ -1,6 +1,6 @@
 # Authentication Architecture Decision — Dynamic GitHub Organization Owners
 
-**Status:** Implemented on `feat/dynamic-org-owner-auth`; pending CI, Preview, and owner-side GitHub App configuration  
+**Status:** Implemented on `feat/dynamic-org-owner-auth`; CI and isolated Cloudflare Preview passed; live owner sign-in and adversarial staging checks remain pending  
 **Date:** 2026-12-05  
 **Scope:** aûXQént AI Office authentication and owner authorization  
 **Production impact:** None. No production Worker, D1, settings, or secrets were changed.
@@ -105,7 +105,7 @@ No local D1 owner role, Cloudflare Access assertion, email match, or cached role
 - Local AI Office suspension remains authoritative.
 - Cloudflare Access JWT alone cannot bypass GitHub owner verification.
 - OAuth state, PKCE, cookie, idle/absolute expiry, logout, and replay protections remain covered.
-- Full typecheck, unit tests, UI integrity, D1 migration validation, secret scan, dependency audit, Preview health, and Preview UI checks pass.
+- Full typecheck, unit tests, UI integrity, D1 migration validation, repository security, Preview health, and Preview UI checks pass on the current head. Live owner sign-in and adversarial staging authorization checks remain pending.
 
 ## Explicit non-goals
 
