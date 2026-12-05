@@ -223,6 +223,51 @@ export async function readGitHubSession(request: Request, env: Env): Promise<Git
 export async function handleGitHubAuthRoute(request: Request, env: Env): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/auth/")) return null;
+  if (url.pathname === "/auth/session" && request.method === "GET") {
+    try {
+      const identity = await readGitHubSession(request, env);
+      return new Response(JSON.stringify(identity
+        ? { authenticated: true, user: { login: identity.githubLogin, displayName: identity.displayName } }
+        : { authenticated: false }), {
+        status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
+      });
+    } catch {
+      return new Response(JSON.stringify({ authenticated: false }), {
+        status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+      });
+    }
+  }
+
+  if (url.pathname === "/auth/logout" && request.method === "POST") {
+    const expectedOrigin = env.APP_ORIGIN || url.origin;
+    if (request.headers.get("origin") !== expectedOrigin) {
+      return new Response("Forbidden", { status: 403, headers: { "cache-control": "no-store" } });
+    }
+    const raw = cookie(request, SESSION_COOKIE);
+    if (raw && raw.length <= 128) {
+      try {
+        const sessionHash = await sha256(raw);
+        const clientIp = request.headers.get("cf-connecting-ip");
+        const signingKey = env.OAUTH_STATE_SIGNING_KEY;
+        const clientIpHash = clientIp && signingKey && signingKey.length >= 32
+          ? await keyedHash(`audit:${clientIp}`, signingKey) : null;
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO auth_audit_log (id, event, github_user_id, github_login, client_ip_hash, user_agent, detail_code) SELECT ?, 'logout', github_user_id, github_login, ?, ?, 'USER_LOGOUT' FROM auth_sessions WHERE session_hash = ?")
+            .bind(crypto.randomUUID(), clientIpHash, (request.headers.get("user-agent") || "").slice(0, 300) || null, sessionHash),
+          env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE session_hash = ? AND revoked_at IS NULL")
+            .bind(new Date().toISOString(), sessionHash),
+        ]);
+      } catch {
+        return new Response("Sign-out could not be completed. Retry the request.", {
+          status: 503, headers: { "cache-control": "no-store" },
+        });
+      }
+    }
+    const headers = new Headers({ location: "/", "cache-control": "no-store" });
+    clearCookie(headers, SESSION_COOKIE);
+    return new Response(null, { status: 303, headers });
+  }
+
   if (!configReady(env)) return htmlError("GitHub sign-in has not been configured by the workspace owner.", 503);
 
   if (url.pathname === "/auth/login" && request.method === "GET") {
@@ -299,40 +344,6 @@ export async function handleGitHubAuthRoute(request: Request, env: Env): Promise
     } catch {
       try { await audit(env, request, "login_failed", undefined, "AUTHENTICATION_FAILED"); } catch { /* no sensitive logging */ }
       return redirect("/?auth_error=sign_in_failed", [clear]);
-    }
-  }
-
-  if (url.pathname === "/auth/logout" && request.method === "POST") {
-    if (request.headers.get("origin") !== env.APP_ORIGIN) return new Response("Forbidden", { status: 403 });
-    const raw = cookie(request, SESSION_COOKIE);
-    if (raw && raw.length <= 128) {
-      const sessionHash = await sha256(raw);
-      const clientIp = request.headers.get("cf-connecting-ip");
-      const clientIpHash = clientIp ? await keyedHash(clientIp, env.OAUTH_STATE_SIGNING_KEY!) : null;
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO auth_audit_log (id, event, github_user_id, github_login, client_ip_hash, user_agent, detail_code) SELECT ?, 'logout', github_user_id, github_login, ?, ?, 'USER_LOGOUT' FROM auth_sessions WHERE session_hash = ?")
-          .bind(crypto.randomUUID(), clientIpHash, (request.headers.get("user-agent") || "").slice(0, 300) || null, sessionHash),
-        env.DB.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE session_hash = ? AND revoked_at IS NULL")
-          .bind(new Date().toISOString(), sessionHash),
-      ]);
-    }
-    const headers = new Headers({ location: "/", "cache-control": "no-store" });
-    clearCookie(headers, SESSION_COOKIE);
-    return new Response(null, { status: 303, headers });
-  }
-
-  if (url.pathname === "/auth/session" && request.method === "GET") {
-    try {
-      const identity = await readGitHubSession(request, env);
-      return new Response(JSON.stringify(identity
-        ? { authenticated: true, user: { login: identity.githubLogin, displayName: identity.displayName } }
-        : { authenticated: false }), {
-        status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" },
-      });
-    } catch {
-      return new Response(JSON.stringify({ authenticated: false }), {
-        status: 503, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
-      });
     }
   }
 
