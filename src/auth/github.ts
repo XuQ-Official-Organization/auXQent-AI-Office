@@ -65,7 +65,9 @@ async function verifyState(value: string, secret: string): Promise<Record<string
   const payload = value.slice(0, split);
   let signature: Uint8Array;
   try { signature = fromBase64url(value.slice(split + 1)); } catch { return null; }
-  const valid = await crypto.subtle.verify("HMAC", await hmacKey(secret), signature, encoder.encode(payload));
+  const signatureBuffer = new Uint8Array(signature).buffer as ArrayBuffer;
+  const payloadBuffer = encoder.encode(payload).buffer as ArrayBuffer;
+  const valid = await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBuffer, payloadBuffer);
   if (!valid) return null;
   try {
     const parsed: unknown = JSON.parse(decoder.decode(fromBase64url(payload)));
