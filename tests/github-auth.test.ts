@@ -8,8 +8,6 @@ function base64url(bytes: Uint8Array): string {
 }
 
 async function sessionCookie(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  const hash = base64url(new Uint8Array(digest));
   return `__Host-auxqent_session=${value}`;
 }
 
