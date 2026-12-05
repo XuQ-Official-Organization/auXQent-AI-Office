@@ -80,7 +80,7 @@ async function sha256(value: string): Promise<string> {
 async function enforceAuthRateLimit(env: Env, request: Request): Promise<boolean> {
   const ip = request.headers.get("cf-connecting-ip");
   if (!ip) return false;
-  const ipHash = await sha256(ip);
+  const ipHash = await sha256(`${env.OAUTH_STATE_SIGNING_KEY}:${ip}`);
   const now = Date.now();
   const windowStart = new Date(Math.floor(now / 600_000) * 600_000).toISOString();
   await env.DB.prepare("INSERT INTO auth_rate_limits (ip_hash, window_start, request_count, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(ip_hash) DO UPDATE SET request_count = CASE WHEN auth_rate_limits.window_start = excluded.window_start THEN auth_rate_limits.request_count + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at")
