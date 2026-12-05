@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { Env } from "../src/types";
 import { handleGitHubAuthRoute, hasWorkspaceAdmission, readGitHubSession, type GitHubIdentity } from "../src/auth/github";
 
 function base64url(bytes: Uint8Array): string {
@@ -11,7 +12,7 @@ async function sessionCookie(value: string): Promise<string> {
   return `__Host-auxqent_session=${value}`;
 }
 
-function database(row: unknown) {
+function database(row: unknown): Env & { first: ReturnType<typeof vi.fn>; run: ReturnType<typeof vi.fn>; prepare: ReturnType<typeof vi.fn> } {
   const first = vi.fn(async () => row);
   const run = vi.fn(async () => ({ meta: { changes: 1 } }));
   const prepare = vi.fn(() => {
@@ -22,7 +23,7 @@ function database(row: unknown) {
     };
     return statement;
   });
-  return { DB: { prepare }, first, run, prepare } as never;
+  return { DB: { prepare }, first, run, prepare } as unknown as Env & { first: typeof first; run: typeof run; prepare: typeof prepare };
 }
 
 
