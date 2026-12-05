@@ -169,8 +169,10 @@ export async function readGitHubSession(request: Request, env: Env): Promise<Git
       githubUserId: string; githubLogin: string; email: string; displayName: string | null;
       lastSeenAt: string; expiresAt: string; revokedAt: string | null;
     }>();
-  if (!row || row.revokedAt || Date.parse(row.expiresAt) <= now ||
-      now - Date.parse(row.lastSeenAt) > SESSION_IDLE_MS) return null;
+  const expiresAt = Date.parse(row?.expiresAt || "");
+  const lastSeenAt = Date.parse(row?.lastSeenAt || "");
+  if (!row || row.revokedAt || !Number.isFinite(expiresAt) || !Number.isFinite(lastSeenAt) ||
+      expiresAt <= now || now - lastSeenAt > SESSION_IDLE_MS) return null;
   if (now - Date.parse(row.lastSeenAt) > 5 * 60 * 1000) {
     await env.DB.prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE session_hash = ? AND revoked_at IS NULL")
       .bind(new Date(now).toISOString(), sessionHash).run();
