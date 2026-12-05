@@ -240,7 +240,9 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
       identity = await verifyAccessIdentity(request, env);
     } catch (cause) {
       if (cause instanceof AuthError) {
-        const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401 : 503;
+        const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401
+          : ["OWNER_REQUIRED", "MEMBER_SUSPENDED", "OWNER_MEMBERSHIP_REQUIRED", "MEMBERSHIP_REQUIRED"].includes(cause.code) ? 403
+          : 503;
         return error(cause.code, cause.message, status, requestId);
       }
       return error("AUTH_ERROR", "The sign-in identity could not be verified.", 503, requestId);
@@ -455,7 +457,8 @@ async function route(request: Request, env: Env, ctx: ExecutionContext): Promise
     if (cause instanceof AuthError) {
       const status = cause.code === "AUTH_REQUIRED" || cause.code === "AUTH_INVALID" ? 401
         : cause.code === "MEMBERSHIP_REQUIRED" ? 403
-        : cause.code === "ORGANIZATION_SELECTION_REQUIRED" ? 409 : 503;
+        : cause.code === "ORGANIZATION_SELECTION_REQUIRED" ? 409
+        : ["OWNER_REQUIRED", "MEMBER_SUSPENDED", "OWNER_MEMBERSHIP_REQUIRED", "MEMBERSHIP_REQUIRED"].includes(cause.code) ? 403 : 503;
       return error(cause.code, cause.message, status, requestId);
     }
     return error("AUTH_ERROR", "Authentication could not be completed.", 503, requestId);
