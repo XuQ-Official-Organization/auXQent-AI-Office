@@ -2,7 +2,7 @@ name: Repository Security
 
 on:
   push:
-    branches: [main, feat/provider-ready-disabled, feat/github-oauth-auth]
+    branches: [main, feat/provider-ready-disabled]
   pull_request:
     branches: [main, feat/provider-ready-disabled]
   schedule:
